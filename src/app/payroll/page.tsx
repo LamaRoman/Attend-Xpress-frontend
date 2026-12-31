@@ -38,7 +38,7 @@ import MultiMonthTab from './components/MultiMonthTab'
 import PayslipModal from './components/PayslipModal'
 
 export default function PayrollPage() {
-  const { user, isLoading, language, features } = useAuth()
+  const { user, isLoading, language, features,historicalReadOnly } = useAuth()
   const router = useRouter()
   const isNp = language === 'NEPALI'
 
@@ -47,7 +47,8 @@ export default function PayrollPage() {
   const isAccountant = user?.role === 'ORG_ACCOUNTANT'
 
   // ── UI state ──
-  const [tab, setTab] = useState<Tab>('settings')
+  const [selectedTab, setTab] = useState<Tab>('settings')
+  const tab:Tab=historicalReadOnly&&['settings','generate'].includes(selectedTab)?'records':selectedTab
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null)
@@ -173,7 +174,7 @@ export default function PayrollPage() {
     if (tab === 'settings') {
       loadSettings()
       if (!tdsSlabs) {
-        api.get('/api/v1/payroll/tds-slabs').then((res) => {
+        api.get(`/api/v1/payroll/tds-slabs?bsYear=${todayBS.year}&bsMonth=${todayBS.month}`).then((res) => {
           if (res.data) setTdsSlabs(res.data)
         })
       }
@@ -434,11 +435,11 @@ export default function PayrollPage() {
 
   return (
     <Layout>
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-4">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900">
               {isNp ? 'पेरोल व्यवस्थापन' : 'Payroll management'}
             </h1>
             <p className="mt-1 text-sm text-slate-500">
@@ -509,8 +510,8 @@ export default function PayrollPage() {
         )}
 
         {/* Tab bar */}
-        <div className="flex gap-1 border-b border-slate-200 pb-1">
-          {tabDefs.map((t) => (
+        <div className="flex flex-wrap gap-1 border-b border-slate-200 pb-1">
+          {tabDefs.filter(t=>!historicalReadOnly||!['settings','generate'].includes(t.key)).map((t) => (
             <button
               key={t.key}
               onClick={() => handleTabChange(t.key)}
@@ -521,7 +522,7 @@ export default function PayrollPage() {
                     ? 'text-amber-700'
                     : 'text-slate-400 hover:text-amber-700'
                   : tab === t.key
-                    ? 'text-slate-900'
+                    ? 'text-teal-800'
                     : 'text-slate-500 hover:text-slate-700'
               }`}
             >
@@ -533,7 +534,7 @@ export default function PayrollPage() {
               )}
               {tab === t.key && (
                 <span
-                  className={`absolute bottom-0 left-0 right-0 h-0.5 rounded-full ${t.locked ? 'bg-amber-500' : 'bg-slate-900'}`}
+                  className={`absolute bottom-0 left-0 right-0 h-0.5 rounded-full ${t.locked ? 'bg-amber-500' : 'bg-teal-700'}`}
                 />
               )}
             </button>
@@ -606,6 +607,7 @@ export default function PayrollPage() {
           <RecordsTab
             language={language as any}
             userRole={user?.role}
+            readOnly={historicalReadOnly}
             featurePayrollWorkflow={featurePayrollWorkflow}
             features={{ ssf: features.ssf, tds: features.tds }}
             recYear={recYear}

@@ -168,7 +168,7 @@ export default function RequestLeaveModal({
             <button
               onClick={onSubmit}
               disabled={loading}
-              className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+              className="flex flex-1 items-center justify-center gap-2 rounded-lg ax-primary py-2 text-xs font-medium text-white transition-colors disabled:opacity-50"
             >
               {loading
                 ? isNepali

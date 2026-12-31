@@ -4,12 +4,14 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/auth-context'
 import AdminLayout from '@/components/AdminLayout'
 import { api } from '@/lib/api'
+import BSDatePicker from '@/components/BSDatePicker'
 import { Clock, AlertCircle, User, Users, BarChart3, Filter } from 'lucide-react'
 
 type TimeRange = 'today' | 'week' | 'month' | 'custom'
 
 export default function LateArrivalsPage() {
-  const { user, isLoading, isAnyAdmin } = useAuth()
+  const { user, isLoading, isAnyAdmin, calendarMode } = useAuth()
+  const isBs = calendarMode === 'NEPALI'
   const router = useRouter()
   const [lateArrivals, setLateArrivals] = useState<any[]>([])
   const [stats, setStats] = useState<any>(null)
@@ -114,7 +116,7 @@ export default function LateArrivalsPage() {
                 onClick={() => setTimeRange(range)}
                 className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
                   timeRange === range
-                    ? 'bg-orange-600 text-white'
+                    ? 'bg-teal-700 text-white'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
@@ -128,6 +130,7 @@ export default function LateArrivalsPage() {
             {/* Custom Date Inputs */}
             {timeRange === 'custom' && (
               <>
+                {isBs ? <div className="w-full sm:w-48"><BSDatePicker value={fromDate} onChange={setFromDate} numericBSOnly ariaLabel="From date (BS)" placeholder="From date (BS)"/></div> : (
                 <input
                   type="date"
                   value={fromDate}
@@ -135,7 +138,9 @@ export default function LateArrivalsPage() {
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   placeholder="From"
                 />
+                )}
                 <span className="text-slate-500">to</span>
+                {isBs ? <div className="w-full sm:w-48"><BSDatePicker value={toDate} onChange={setToDate} numericBSOnly ariaLabel="To date (BS)" placeholder="To date (BS)"/></div> : (
                 <input
                   type="date"
                   value={toDate}
@@ -143,6 +148,7 @@ export default function LateArrivalsPage() {
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   placeholder="To"
                 />
+                )}
               </>
             )}
           </div>
@@ -150,9 +156,9 @@ export default function LateArrivalsPage() {
 
         {/* Statistics Cards */}
         {stats && (
-          <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-3">
             {/* Total Late Arrivals */}
-            <div className="rounded-xl border border-orange-200 bg-gradient-to-br from-orange-50 to-orange-100 p-5">
+            <div className="rounded-xl border border-slate-200 bg-white p-3">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-xs font-medium text-orange-700">Total Late Arrivals</span>
                 <AlertCircle className="h-4 w-4 text-orange-600" />
@@ -162,7 +168,7 @@ export default function LateArrivalsPage() {
             </div>
 
             {/* Average Minutes Late */}
-            <div className="rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50 to-blue-100 p-5">
+            <div className="rounded-xl border border-slate-200 bg-white p-3">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-xs font-medium text-blue-700">Average Minutes Late</span>
                 <Clock className="h-4 w-4 text-blue-600" />
@@ -172,7 +178,7 @@ export default function LateArrivalsPage() {
             </div>
 
             {/* Repeat Offenders */}
-            <div className="rounded-xl border border-red-200 bg-gradient-to-br from-red-50 to-red-100 p-5">
+            <div className="rounded-xl border border-slate-200 bg-white p-3">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-xs font-medium text-red-700">Most Frequent</span>
                 <Users className="h-4 w-4 text-red-600" />
@@ -204,7 +210,7 @@ export default function LateArrivalsPage() {
             </div>
             <div className="overflow-x-auto">
               <table className="w-full">
-                <thead className="border-b border-slate-200 bg-slate-50">
+                <thead className="ax-table-heading border-b border-slate-200 bg-slate-50">
                   <tr>
                     <th className="px-6 py-3 text-left text-xs font-medium uppercase text-slate-500">
                       Rank
@@ -222,7 +228,7 @@ export default function LateArrivalsPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {stats.repeatOffenders.slice(0, 5).map((offender: any, index: number) => (
-                    <tr key={offender.userId} className="hover:bg-slate-50">
+                    <tr key={offender.userId} className="hover:bg-[#e3f2ee]">
                       <td className="px-6 py-4">
                         <span
                           className={`inline-flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${
@@ -281,7 +287,7 @@ export default function LateArrivalsPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full">
-                <thead className="border-b border-slate-200 bg-slate-50">
+                <thead className="ax-table-heading border-b border-slate-200 bg-slate-50">
                   <tr>
                     <th className="px-6 py-3 text-left text-xs font-medium uppercase text-slate-500">
                       Employee
@@ -290,7 +296,7 @@ export default function LateArrivalsPage() {
                       Date
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium uppercase text-slate-500">
-                      Check-in Time
+                      Clock-in Time
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium uppercase text-slate-500">
                       Minutes Late
@@ -299,7 +305,7 @@ export default function LateArrivalsPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {lateArrivals.map((record: any) => (
-                    <tr key={record.id} className="hover:bg-slate-50">
+                    <tr key={record.id} className="hover:bg-[#e3f2ee]">
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100">

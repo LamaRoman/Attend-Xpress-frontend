@@ -4,6 +4,19 @@
 
 export interface SubLike {
   status: string
+  effectiveStatus?: string
+  operationalAccess?: boolean
+  historicalReadOnly?: boolean
+  effectiveTier?: string | null
+  trialOverlayActive?: boolean
+  trialOverlayPlan?: { tier: string; displayName: string } | null
+  trialOverlayStart?: string | null
+  trialOverlayEnd?: string | null
+  scheduledPlan?: {tier:string;displayName:string} | null
+  scheduledCycle?: string | null
+  scheduledStart?: string | null
+  scheduledEnd?: string | null
+  scheduledPaidAt?: string | null
   billingCycle?: string | null
   trialEndsAt?: string | null
   graceEndsAt?: string | null
@@ -40,15 +53,16 @@ export function subscriptionStatus(sub: SubLike | null | undefined): SubStatusSu
     return { label: 'No subscription', badgeClass: 'bg-slate-100 text-slate-600', daysLeft: null, primaryLine: null, endDate: null }
   }
 
-  switch (sub.status) {
+  switch (sub.effectiveStatus ?? sub.status) {
     case 'TRIALING': {
-      const d = daysUntil(sub.trialEndsAt)
+      const end = sub.trialOverlayActive ? sub.trialOverlayEnd : sub.trialEndsAt
+      const d = daysUntil(end)
       return {
         label: 'Trial',
         badgeClass: 'bg-blue-50 text-blue-700',
         daysLeft: d,
         primaryLine: d == null ? null : d === 0 ? 'Trial ends today' : `${d} ${plural(d)} left in trial`,
-        endDate: sub.trialEndsAt ?? null,
+        endDate: end ?? null,
       }
     }
     case 'GRACE_PERIOD': {
@@ -67,7 +81,7 @@ export function subscriptionStatus(sub: SubLike | null | undefined): SubStatusSu
         label: 'Past due',
         badgeClass: 'bg-amber-50 text-amber-700',
         daysLeft: d,
-        primaryLine: 'Payment past due',
+        primaryLine: d == null ? 'Payment past due' : 'Renew within '+d+' '+plural(d)+' to retain access',
         endDate: sub.graceEndsAt ?? null,
       }
     }
@@ -87,7 +101,7 @@ export function subscriptionStatus(sub: SubLike | null | undefined): SubStatusSu
     case 'CANCELLED':
       return { label: 'Cancelled', badgeClass: 'bg-slate-100 text-slate-600', daysLeft: null, primaryLine: 'Subscription cancelled', endDate: null }
     case 'EXPIRED':
-      return { label: 'Expired', badgeClass: 'bg-rose-50 text-rose-700', daysLeft: null, primaryLine: 'Subscription expired', endDate: null }
+      return { label: 'Expired', badgeClass: 'bg-rose-50 text-rose-700', daysLeft: null, primaryLine: sub.historicalReadOnly ? 'Read-only access; renew to resume operations' : 'Access locked until payment; records retained', endDate: null }
     default:
       return { label: sub.status, badgeClass: 'bg-slate-100 text-slate-600', daysLeft: null, primaryLine: null, endDate: null }
   }

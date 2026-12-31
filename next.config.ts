@@ -2,7 +2,7 @@ import type { NextConfig } from 'next'
 
 const isProd = process.env.NODE_ENV === 'production'
 
-const backendUrl = isProd ? 'https://api.zentaralabs.com' : 'http://localhost:5001'
+const backendUrl = new URL(process.env.NEXT_PUBLIC_API_URL || (isProd ? 'https://api.zentaralabs.com' : 'http://localhost:5001')).origin
 
 // OSRM map-matching endpoint for the admin route-replay view. Defaults
 // to the public demo so local dev works without configuration; production

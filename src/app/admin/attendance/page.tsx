@@ -3,8 +3,9 @@ import { useState, useEffect, useCallback, useRef, Fragment } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/auth-context'
 import { api } from '@/lib/api'
+import AttendanceDateTimeInput, { isCompleteAttendanceDateTime } from '@/components/AttendanceDateTimeInput'
 import AdminLayout from '@/components/AdminLayout'
-import { adToBS, BS_MONTHS_NP, BS_MONTHS_EN, toNepaliDigits } from '@/components/BSDatePicker'
+import BSDatePicker, { adToBS, BS_MONTHS_NP, BS_MONTHS_EN, toNepaliDigits } from '@/components/BSDatePicker'
 import DateRangePicker from '@/components/DateRangePicker'
 import { Clock, RefreshCw, X, AlertCircle, CheckCircle, Save, UserPlus, Lock, ChevronDown, ChevronRight as ChevronRightIcon, ChevronLeft, Search } from 'lucide-react'
 
@@ -37,7 +38,7 @@ const STATUS_COLORS: Record<string, string> = {
 }
 
 export default function AdminAttendancePage() {
-  const { user, isLoading, language, features, calendarMode } = useAuth()
+  const { user, isLoading, language, features, calendarMode,historicalReadOnly } = useAuth()
   const router = useRouter()
   const isNp = language === 'NEPALI'
   const isBs = calendarMode === 'NEPALI'
@@ -47,9 +48,9 @@ export default function AdminAttendancePage() {
   const isAccountant = user?.role === 'ORG_ACCOUNTANT'
 
   // ORG_ADMIN with manualCorrection feature: full edit + mark present
-  const canManualCorrect = isAdmin && features?.manualCorrection
+  const canManualCorrect = !historicalReadOnly && isAdmin && features?.manualCorrection
   // Accountant can edit checkOutTime on AUTO_CLOSED records only (no feature flag needed)
-  const canEditAutoClose = isAccountant
+  const canEditAutoClose = !historicalReadOnly && isAccountant
 
   const [dateFrom, setDateFrom] = useState(() => new Date().toISOString().split('T')[0])
   const [dateTo, setDateTo] = useState(() => new Date().toISOString().split('T')[0])
@@ -178,8 +179,8 @@ export default function AdminAttendancePage() {
   // ── Consolidate same-day clock-ins (Feature: multiple sessions per day) ──
   // Group attendance records by (user + date) so multi-clock-in days show as
   // one summary row by default, with a chevron to expand into the individual
-  // sessions.  Within each group, sessions are sorted ascending by check-in
-  // so "first check-in" and "last check-out" map directly to the day's start
+  // sessions.  Within each group, sessions are sorted ascending by clock-in
+  // so "first clock-in" and "last clock-out" map directly to the day's start
   // and end.
   interface SessionGroup {
     key: string
@@ -211,7 +212,7 @@ export default function AdminAttendancePage() {
       map.get(key)!.push(r)
     }
     return Array.from(map.entries()).map(([key, sessions]) => {
-      // Sort sessions ascending by check-in so summary fields reflect the
+      // Sort sessions ascending by clock-in so summary fields reflect the
       // day's actual first/last clock-in/-out.
       const sorted = [...sessions].sort(
         (a, b) => new Date(a.checkInTime).getTime() - new Date(b.checkInTime).getTime()
@@ -280,6 +281,11 @@ export default function AdminAttendancePage() {
     if (!editRecord) return
     if (!editForm.note || editForm.note.length < 3) {
       setError(isNp ? 'कारण आवश्यक छ (कम्तिमा ३ अक्षर)' : 'Reason is required (min 3 characters)')
+      return
+    }
+    if ((isAdmin && editForm.checkInTime && !isCompleteAttendanceDateTime(editForm.checkInTime)) ||
+        (editForm.checkOutTime && !isCompleteAttendanceDateTime(editForm.checkOutTime))) {
+      setError(isNp ? 'पूरा मिति र समय छान्नुहोस्' : 'Select a complete date and time')
       return
     }
     setEditSaving(true)
@@ -360,12 +366,12 @@ export default function AdminAttendancePage() {
 
   return (
     <AdminLayout>
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-4">
         {/* Page header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-4">
             <div>
-              <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+              <h1 className="text-3xl font-bold tracking-tight text-slate-900">
                 {isNp ? 'उपस्थिति रेकर्ड' : 'Attendance records'}
               </h1>
               <p className="mt-1 text-sm text-slate-500">
@@ -403,7 +409,7 @@ export default function AdminAttendancePage() {
             {canManualCorrect && (
               <button
                 onClick={openMarkPresent}
-                className="flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+                className="flex items-center gap-2 rounded-lg ax-primary px-4 py-2 text-sm font-medium text-white transition-colors"
               >
                 <UserPlus className="h-4 w-4" />
                 {isNp ? 'उपस्थित चिन्ह लगाउनुहोस्' : 'Mark present'}
@@ -437,15 +443,15 @@ export default function AdminAttendancePage() {
             <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
             <p className="text-xs text-amber-700">
               {isNp
-                ? 'लेखापालले AUTO_CLOSED रेकर्डहरूको check-out समय मात्र सम्पादन गर्न सक्छन्। अन्य रेकर्डहरू संगठन प्रशासकद्वारा मात्र सम्पादन गर्न सकिन्छ।'
-                : 'Accountants can only edit the check-out time of AUTO_CLOSED records. Other records can only be edited by the organization admin.'}
+                ? 'लेखापालले AUTO_CLOSED रेकर्डहरूको clock-out समय मात्र सम्पादन गर्न सक्छन्। अन्य रेकर्डहरू संगठन प्रशासकद्वारा मात्र सम्पादन गर्न सकिन्छ।'
+                : 'Accountants can only edit the clock-out time of AUTO_CLOSED records. Other records can only be edited by the organization admin.'}
             </p>
           </div>
         )}
 
         {/* Filter bar — always visible, independent of date mode */}
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <div className="relative min-w-[200px] flex-1">
+          <div className="relative min-w-0 flex-1 basis-52">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -467,9 +473,9 @@ export default function AdminAttendancePage() {
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-xs text-slate-400">{isNp ? 'स्थिति:' : 'Status:'}</span>
             {([
-              { key: '',            label: isNp ? 'सबै'        : 'All',          active: 'bg-slate-900 text-white border-slate-900' },
-              { key: 'CHECKED_IN',  label: isNp ? 'भित्र छ'    : 'Checked In',   active: 'bg-emerald-50 text-emerald-700 border-emerald-300' },
-              { key: 'CHECKED_OUT', label: isNp ? 'बाहिर गयो'  : 'Checked Out',  active: 'bg-sky-50 text-sky-700 border-sky-300' },
+              { key: '',            label: isNp ? 'सबै'        : 'All',          active: 'bg-teal-700 text-white border-teal-700' },
+              { key: 'CHECKED_IN',  label: isNp ? 'भित्र छ'    : 'Clocked In',   active: 'bg-emerald-50 text-emerald-700 border-emerald-300' },
+              { key: 'CHECKED_OUT', label: isNp ? 'बाहिर गयो'  : 'Clocked Out',  active: 'bg-sky-50 text-sky-700 border-sky-300' },
               { key: 'AUTO_CLOSED', label: isNp ? 'स्वतः बन्द' : 'Auto Closed',  active: 'bg-amber-50 text-amber-700 border-amber-300' },
             ] as { key: string; label: string; active: string }[]).map(({ key, label, active }) => (
               <button
@@ -509,13 +515,13 @@ export default function AdminAttendancePage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead>
+                <thead className="ax-table-heading">
                   <tr className="border-b border-slate-100 bg-slate-50/50">
                     {([
                       { label: isNp ? 'कर्मचारी' : 'Employee', key: 'employee', align: 'text-left' },
                       { label: isNp ? 'मिति' : 'Date',          key: 'date',     align: 'text-left' },
-                      { label: isNp ? 'आगमन' : 'Check In',      key: 'checkin',  align: 'text-left' },
-                      { label: isNp ? 'प्रस्थान' : 'Check Out', key: 'checkout', align: 'text-left' },
+                      { label: isNp ? 'आगमन' : 'Clock In',      key: 'checkin',  align: 'text-left' },
+                      { label: isNp ? 'प्रस्थान' : 'Clock Out', key: 'checkout', align: 'text-left' },
                       { label: isNp ? 'अवधि' : 'Duration',      key: 'duration', align: 'text-left' },
                       { label: isNp ? 'स्थिति' : 'Status',      key: 'status',   align: 'text-left' },
                       ...(showActionsColumn ? [{ label: isNp ? 'कार्य' : 'Actions', key: null, align: 'text-center' }] : []),
@@ -523,7 +529,7 @@ export default function AdminAttendancePage() {
                       <th
                         key={col.label}
                         onClick={col.key ? () => handleSort(col.key!) : undefined}
-                        className={`px-4 py-3 text-xs font-medium uppercase tracking-wider text-slate-400 ${col.align} ${col.key ? 'cursor-pointer select-none hover:text-slate-600' : ''}`}
+                        className={`px-4 py-3 text-sm font-semibold text-slate-600 ${col.align} ${col.key ? 'cursor-pointer select-none hover:text-slate-600' : ''}`}
                       >
                         <span className="inline-flex items-center gap-1">
                           {col.label}
@@ -555,10 +561,14 @@ export default function AdminAttendancePage() {
                       <tr
                         key={g.key + ':summary'}
                         className={
-                          'transition-colors hover:bg-slate-50/50' +
-                          (multi ? ' cursor-pointer' : '')
+                          'transition-colors hover:bg-[#e3f2ee] focus-within:bg-[#e3f2ee]' +
+                          (multi || g.user.id ? ' cursor-pointer' : '')
                         }
-                        onClick={multi ? () => toggleGroup(g.key) : undefined}
+                        onClick={event => {
+                          if ((event.target as HTMLElement).closest('button,a,input,select,textarea,[role="button"]')) return
+                          if (multi) toggleGroup(g.key)
+                          else if (g.user.id) router.push(`/admin/attendance/${g.user.id}`)
+                        }}
                       >
                         <td className="px-4 py-3">
                           <div className="flex items-start gap-2">
@@ -569,7 +579,7 @@ export default function AdminAttendancePage() {
                                   toggleGroup(g.key)
                                 }}
                                 className="mt-0.5 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                                title={isExpanded ? 'Collapse sessions' : 'Show all sessions'}
+                                title={isExpanded ? 'Collapse sessions' : 'Show all sessions'} aria-expanded={isExpanded}
                               >
                                 {isExpanded ? (
                                   <ChevronDown className="h-4 w-4" />
@@ -589,7 +599,7 @@ export default function AdminAttendancePage() {
                                 className="group text-left"
                                 disabled={!g.user.id}
                               >
-                                <div className="font-medium text-slate-900 group-hover:text-slate-600 group-hover:underline">
+                                <div className="font-medium text-slate-900 group-hover:text-teal-800 group-hover:underline">
                                   {g.user.firstName} {g.user.lastName}
                                 </div>
                               </button>
@@ -651,11 +661,11 @@ export default function AdminAttendancePage() {
                               : summaryStatus === 'CHECKED_IN'
                                 ? isNp
                                   ? 'भित्र छ'
-                                  : 'CHECKED IN'
+                                  : 'CLOCKED IN'
                                 : summaryStatus === 'CHECKED_OUT'
                                   ? isNp
                                     ? 'बाहिर गयो'
-                                    : 'CHECKED OUT'
+                                    : 'CLOCKED OUT'
                                   : summaryStatus}
                           </span>
                         </td>
@@ -671,8 +681,8 @@ export default function AdminAttendancePage() {
                                 title={
                                   isAccountant
                                     ? isNp
-                                      ? 'check-out समय सम्पादन'
-                                      : 'Edit check-out time'
+                                      ? 'clock-out समय सम्पादन'
+                                      : 'Edit clock-out time'
                                     : isNp
                                       ? 'सम्पादन'
                                       : 'Edit'
@@ -708,7 +718,7 @@ export default function AdminAttendancePage() {
                       return (
                         <tr
                           key={r.id}
-                          className="bg-slate-50/30 transition-colors hover:bg-slate-50"
+                          className="bg-slate-50/30 transition-colors hover:bg-[#e3f2ee]"
                         >
                           <td className="px-4 py-2 pl-12">
                             <span className="text-xs text-slate-500">
@@ -771,11 +781,11 @@ export default function AdminAttendancePage() {
                                 : r.status === 'CHECKED_IN'
                                   ? isNp
                                     ? 'भित्र छ'
-                                    : 'CHECKED IN'
+                                    : 'CLOCKED IN'
                                   : r.status === 'CHECKED_OUT'
                                     ? isNp
                                       ? 'बाहिर गयो'
-                                      : 'CHECKED OUT'
+                                      : 'CLOCKED OUT'
                                     : r.status}
                             </span>
                           </td>
@@ -866,7 +876,7 @@ export default function AdminAttendancePage() {
                         <button
                           key={p}
                           onClick={() => loadRecords(p as number)}
-                          className={`min-w-[34px] rounded-lg border px-2 py-1.5 text-sm transition-colors ${p === currentPage ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                          className={`min-w-[34px] rounded-lg border px-2 py-1.5 text-sm transition-colors ${p === currentPage ? 'border-teal-700 bg-teal-700 text-white' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
                         >
                           {p}
                         </button>
@@ -920,43 +930,33 @@ export default function AdminAttendancePage() {
                 <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                 <p className="text-xs text-amber-700">
                   {isNp
-                    ? 'लेखापालले check-out समय मात्र परिवर्तन गर्न सक्छन्।'
-                    : 'Accountants can only change the check-out time.'}
+                    ? 'लेखापालले clock-out समय मात्र परिवर्तन गर्न सक्छन्।'
+                    : 'Accountants can only change the clock-out time.'}
                 </p>
               </div>
             )}
 
-            {/* Check-in field — admin only */}
+            {/* Clock-in field — admin only */}
             {isAdmin && (
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-slate-700">
-                  {isNp ? 'आगमन समय' : 'Check-in time'}
+                  {isNp ? 'आगमन समय' : 'Clock-in time'}
                 </label>
-                <input
-                  type="datetime-local"
-                  value={editForm.checkInTime}
-                  onChange={(e) => setEditForm({ ...editForm, checkInTime: e.target.value })}
-                  className="w-full rounded-lg border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
-                />
+                <AttendanceDateTimeInput value={editForm.checkInTime} onChange={value => setEditForm({ ...editForm, checkInTime: value })} isBs={isBs} isNp={isNp} label={isNp ? 'आगमन' : 'Clock in'} />
               </div>
             )}
 
-            {/* Check-out field — both admin and accountant */}
+            {/* Clock-out field — both admin and accountant */}
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-slate-700">
-                {isNp ? 'प्रस्थान समय' : 'Check-out time'}
+                {isNp ? 'प्रस्थान समय' : 'Clock-out time'}
                 {isAccountant && (
                   <span className="ml-1 text-xs text-slate-400">
                     {isNp ? '(सम्पादनयोग्य)' : '(editable)'}
                   </span>
                 )}
               </label>
-              <input
-                type="datetime-local"
-                value={editForm.checkOutTime}
-                onChange={(e) => setEditForm({ ...editForm, checkOutTime: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
-              />
+              <AttendanceDateTimeInput value={editForm.checkOutTime} onChange={value => setEditForm({ ...editForm, checkOutTime: value })} isBs={isBs} isNp={isNp} label={isNp ? 'प्रस्थान' : 'Clock out'} allowClear={!editRecord.checkOutTime} />
               {editRecord.status === 'AUTO_CLOSED' && (
                 <p className="text-xs text-amber-600">
                   {isNp
@@ -999,7 +999,7 @@ export default function AdminAttendancePage() {
               <button
                 onClick={submitEdit}
                 disabled={editSaving}
-                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                className="flex flex-1 items-center justify-center gap-2 rounded-lg ax-primary px-4 py-2.5 text-sm font-medium text-white transition-colors disabled:opacity-50"
               >
                 <Save className="h-4 w-4" />
                 {editSaving ? (isNp ? 'सेभ...' : 'Saving...') : isNp ? 'सेभ' : 'Save'}
@@ -1052,18 +1052,16 @@ export default function AdminAttendancePage() {
 
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-slate-700">{isNp ? 'मिति' : 'Date'}</label>
-              <input
-                type="date"
-                value={markForm.date}
-                onChange={(e) => setMarkForm({ ...markForm, date: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
-              />
+              {isBs ? <BSDatePicker value={markForm.date} onChange={date => setMarkForm({ ...markForm, date })} numericBSOnly ariaLabel={isNp ? 'उपस्थिति मिति' : 'Attendance date (BS)'}/> : (
+                <input type="date" value={markForm.date} onChange={(e) => setMarkForm({ ...markForm, date: e.target.value })}
+                  className="w-full rounded-lg border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200" />
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-slate-700">
-                  {isNp ? 'आगमन समय' : 'Check-in'}
+                  {isNp ? 'आगमन समय' : 'Clock in'}
                 </label>
                 <input
                   type="time"
@@ -1074,7 +1072,7 @@ export default function AdminAttendancePage() {
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-slate-700">
-                  {isNp ? 'प्रस्थान समय' : 'Check-out'}
+                  {isNp ? 'प्रस्थान समय' : 'Clock out'}
                   <span className="ml-1 text-xs text-slate-400">
                     {isNp ? '(ऐच्छिक)' : '(optional)'}
                   </span>
@@ -1125,7 +1123,7 @@ export default function AdminAttendancePage() {
               <button
                 onClick={submitMarkPresent}
                 disabled={markSaving}
-                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                className="flex flex-1 items-center justify-center gap-2 rounded-lg ax-primary px-4 py-2.5 text-sm font-medium text-white transition-colors disabled:opacity-50"
               >
                 <Save className="h-4 w-4" />
                 {markSaving ? (isNp ? 'सेभ...' : 'Saving...') : isNp ? 'सेभ' : 'Save'}

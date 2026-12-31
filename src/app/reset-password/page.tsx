@@ -59,7 +59,7 @@ function ResetPasswordContent() {
           </p>
           <button
             onClick={() => router.push('/login')}
-            className="rounded-lg bg-slate-900 px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+            className="rounded-lg ax-primary px-6 py-2.5 text-sm font-medium text-white transition-colors"
           >
             Back to Sign In
           </button>
@@ -79,7 +79,7 @@ function ResetPasswordContent() {
           </p>
           <button
             onClick={() => router.push('/login')}
-            className="rounded-lg bg-slate-900 px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+            className="rounded-lg ax-primary px-6 py-2.5 text-sm font-medium text-white transition-colors"
           >
             Sign In
           </button>
@@ -182,7 +182,7 @@ function ResetPasswordContent() {
           <button
             onClick={handleSubmit}
             disabled={!allValid || status === 'loading'}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-lg ax-primary py-2.5 text-sm font-medium text-white transition-colors disabled:opacity-50"
           >
             {status === 'loading' ? (
               <>

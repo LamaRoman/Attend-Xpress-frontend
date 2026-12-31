@@ -1,4 +1,5 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
@@ -19,6 +20,7 @@ import {
   Star,
   Search,
   Power,
+  ChevronDown,
 } from 'lucide-react'
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -306,6 +308,17 @@ export default function BranchesPage() {
     })
   }, [branches, search, filterOrgId])
 
+  const groupedBranches = useMemo(() => {
+    const groups = new Map<string, { name: string; branches: Branch[] }>()
+    for (const branch of filteredBranches) {
+      const group = groups.get(branch.organizationId) ?? { name: branch.organization.name, branches: [] }
+      group.branches.push(branch)
+      groups.set(branch.organizationId, group)
+    }
+    return [...groups.entries()].sort(([, a], [, b]) => a.name.localeCompare(b.name))
+      .map(([id, group]) => ({ id, name: group.name, branches: group.branches.sort((a,b) => Number(b.isMain)-Number(a.isMain) || a.name.localeCompare(b.name)) }))
+  }, [filteredBranches])
+
   // ─── Render ──────────────────────────────────────────────────────────────
 
   if (isLoading) {
@@ -320,46 +333,8 @@ export default function BranchesPage() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* ── Header ──────────────────────────────────────────────────────── */}
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <div className="flex h-14 items-center justify-between">
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => router.push('/super-admin')}
-                className="rounded-md p-1.5 transition-colors hover:bg-slate-100"
-              >
-                <ArrowLeft className="h-4 w-4 text-slate-600" />
-              </button>
-              <div>
-                <h1 className="text-sm font-semibold text-slate-900">Branches</h1>
-                <p className="text-xs text-slate-400">
-                  Physical office locations across all organizations
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={loadAll}
-                disabled={loading}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-              >
-                <RefreshCw className={'h-3.5 w-3.5 ' + (loading ? 'animate-spin' : '')} />
-                Reload
-              </button>
-              <button
-                onClick={openCreate}
-                className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Create branch
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-5 px-4 py-7 sm:px-6 lg:px-8">
+        <PageHeader eyebrow="Platform management" title="Branches" description="Manage office locations across organizations." actions={<><button disabled={loading} onClick={loadAll} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-teal-50"><RefreshCw className={`h-5 w-5 ${loading?'animate-spin':''}`}/>Refresh</button><button onClick={openCreate} className="inline-flex items-center gap-2 rounded-lg ax-primary px-4 py-2.5 text-sm font-semibold"><Plus className="h-5 w-5"/>New branch</button></>}/>
         {/* ── Alerts ──────────────────────────────────────────────────── */}
         {error && (
           <div className="flex items-start justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 p-3">
@@ -380,14 +355,15 @@ export default function BranchesPage() {
         )}
 
         {/* ── Info banner ─────────────────────────────────────────────── */}
-        <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <p className="text-xs leading-relaxed text-slate-500">
+        <details className="rounded-lg border border-slate-200 bg-white px-4 py-2.5">
+          <summary className="cursor-pointer text-sm font-medium text-teal-800">How branches work</summary>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">
             Each organization has one or more <strong>branches</strong> with its own geofence. Every
             org has exactly one <strong>main branch</strong> (★) that cannot be deleted. New
             employees default to the main branch when no branch is specified. Leaving the geofence
             fields empty makes a branch <em>inherit</em> the org-level geofence.
           </p>
-        </div>
+        </details>
 
         {/* ── Filters ─────────────────────────────────────────────────── */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -415,38 +391,31 @@ export default function BranchesPage() {
           </select>
         </div>
 
-        {/* ── Table ───────────────────────────────────────────────────── */}
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Branch</th>
-                  <th className="px-4 py-3 font-medium">Organization</th>
-                  <th className="px-4 py-3 font-medium">Address</th>
-                  <th className="px-4 py-3 font-medium">Geofence</th>
-                  <th className="px-4 py-3 text-right font-medium">Members</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 text-right font-medium">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {loading && branches.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-12 text-center text-slate-400">
-                      <RefreshCw className="mx-auto mb-2 h-5 w-5 animate-spin" />
-                      Loading branches…
-                    </td>
-                  </tr>
-                ) : filteredBranches.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-12 text-center text-slate-400">
-                      <Building2 className="mx-auto mb-2 h-5 w-5" />
-                      {branches.length === 0 ? 'No branches yet' : 'No branches match your filters'}
-                    </td>
-                  </tr>
-                ) : (
-                  filteredBranches.map((b) => {
+          <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-600">
+            <span>Organizations ({groupedBranches.length})</span>
+            <span>{filteredBranches.length} {filteredBranches.length === 1 ? 'branch' : 'branches'}{search.trim() || filterOrgId !== 'ALL' ? ' matching' : ''}</span>
+          </div>
+          {loading && branches.length === 0 ? (
+            <p className="px-4 py-8 text-center text-sm text-slate-500">Loading branches…</p>
+          ) : groupedBranches.length === 0 ? (
+            <p className="px-4 py-8 text-center text-sm text-slate-500">{branches.length === 0 ? 'No branches yet' : 'No branches match your filters'}</p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {groupedBranches.map(group => (
+                <details key={`${group.id}:${search}:${filterOrgId}`} open={Boolean(search.trim() || filterOrgId !== 'ALL')} className="group">
+                  <summary className="ax-row flex cursor-pointer list-none items-center gap-3 px-4 py-3 group-open:bg-[#dbeee9] [&::-webkit-details-marker]:hidden">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-800"><Building2 className="h-4 w-4"/></span>
+                    <span className="min-w-0 flex-1"><span className="block text-base font-semibold text-slate-900">{group.name}</span><span className="block text-xs text-slate-600">{group.branches.length} {group.branches.length === 1 ? 'branch' : 'branches'}{search.trim() ? ' matching' : ''} · {group.branches.filter(b => b.isActive).length} active</span></span>
+                    <ChevronDown className="h-5 w-5 shrink-0 text-slate-500 group-open:rotate-180"/>
+                  </summary>
+                  <div className="overflow-x-auto border-t border-teal-100 bg-[#f4faf8] p-3">
+                    <table className="w-full min-w-[640px] text-left text-sm">
+                      <thead className="ax-table-heading border-b border-slate-200 bg-slate-50 text-slate-600">
+                        <tr><th className="px-4 py-2.5">Branch</th><th className="px-4 py-2.5">Address</th><th className="px-4 py-2.5">Geofence</th><th className="px-4 py-2.5 text-right">Members</th><th className="px-4 py-2.5">Status</th><th className="px-4 py-2.5 text-right">Actions</th></tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 bg-white">
+                        {group.branches.map((b) => {
                     const coords = formatCoords(b.officeLat, b.officeLng, b.geofenceRadius)
                     const deleteDisabled =
                       b.isMain || b._count.memberships > 0 || deletingId === b.id
@@ -456,7 +425,7 @@ export default function BranchesPage() {
                       deleteTitle = `Cannot delete — ${b._count.memberships} active employee(s) assigned`
                     return (
                       <tr key={b.id} className={b.isActive ? '' : 'opacity-60'}>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-2.5">
                           <div className="flex items-center gap-2">
                             {b.isMain && (
                               <Star
@@ -467,21 +436,20 @@ export default function BranchesPage() {
                             <span className="font-medium text-slate-900">{b.name}</span>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-slate-600">{b.organization.name}</td>
-                        <td className="px-4 py-3 text-slate-500">
+                        <td className="px-4 py-2.5 text-slate-500">
                           {b.address ? (
                             <span className="line-clamp-1 max-w-xs">{b.address}</span>
                           ) : (
                             <span className="text-slate-300">—</span>
                           )}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-2.5">
                           <div className="flex items-start gap-1.5">
                             <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-slate-400" />
                             <div className="leading-tight">
                               <div
                                 className={
-                                  coords.secondary ? 'text-slate-700' : 'italic text-slate-400'
+                                  coords.secondary ? 'text-slate-700' : 'text-slate-600'
                                 }
                               >
                                 {coords.primary}
@@ -492,13 +460,13 @@ export default function BranchesPage() {
                             </div>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td className="px-4 py-2.5 text-right">
                           <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
                             <Users className="h-2.5 w-2.5" />
                             {b._count.memberships}
                           </span>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-2.5">
                           {b.isActive ? (
                             <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
                               <Power className="h-2.5 w-2.5" />
@@ -510,10 +478,11 @@ export default function BranchesPage() {
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-2.5">
                           <div className="flex items-center justify-end gap-1">
                             <button
                               onClick={() => openEdit(b)}
+                              aria-label={`Edit ${b.name}`}
                               title="Edit branch"
                               className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
                             >
@@ -522,6 +491,7 @@ export default function BranchesPage() {
                             <button
                               onClick={() => handleDelete(b)}
                               disabled={deleteDisabled}
+                              aria-label={`Delete ${b.name}`}
                               title={deleteTitle}
                               className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400"
                             >
@@ -535,11 +505,14 @@ export default function BranchesPage() {
                         </td>
                       </tr>
                     )
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                  })}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -640,7 +613,7 @@ export default function BranchesPage() {
               <button
                 onClick={handleCreate}
                 disabled={creating}
-                className="flex-1 rounded-lg bg-slate-900 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                className="flex-1 rounded-lg ax-primary py-2 text-sm font-medium text-white disabled:opacity-50"
               >
                 {creating ? (
                   <span className="inline-flex items-center justify-center gap-2">
@@ -775,7 +748,7 @@ export default function BranchesPage() {
               <button
                 onClick={handleUpdate}
                 disabled={saving}
-                className="flex-1 rounded-lg bg-slate-900 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                className="flex-1 rounded-lg ax-primary py-2 text-sm font-medium text-white disabled:opacity-50"
               >
                 {saving ? (
                   <span className="inline-flex items-center justify-center gap-2">

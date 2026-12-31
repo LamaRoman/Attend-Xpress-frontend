@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
@@ -29,6 +30,9 @@ import {
   Banknote,
   Clock,
   RotateCcw,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
   AlertTriangle,
 } from 'lucide-react'
 
@@ -45,8 +49,12 @@ interface Organization {
   calendarMode: 'NEPALI' | 'ENGLISH'
   language: 'NEPALI' | 'ENGLISH'
   createdAt: string
-  planTier: 'FREE' | 'STANDARD' | 'OPERATIONS'
+  planTier: 'FREE' | 'BASIC' | 'STANDARD' | 'PRO' | 'OPERATIONS'
   paidAt: string | null
+  subscriptionStatus: string | null
+  nextBillingDate: string | null
+  currentPeriodEnd: string | null
+  graceEndsAt: string | null
   subscriptionId: string | null
   scheduledDeleteAt: string | null
   inactivityNoticeAt: string | null
@@ -101,7 +109,7 @@ const FEATURE_CONFIG = [
 ]
 
 export default function SuperAdminPage() {
-  const { user, isLoading, logout } = useAuth()
+  const { user, isLoading } = useAuth()
   const router = useRouter()
   const [organizations, setOrganizations] = useState<Organization[]>([])
   const [stats, setStats] = useState<PlatformStats | null>(null)
@@ -109,8 +117,10 @@ export default function SuperAdminPage() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
-  const [activeTab, setActiveTab] = useState<'FREE' | 'STANDARD' | 'OPERATIONS'>('FREE')
+  const [activeTab, setActiveTab] = useState<'ALL' | 'BASIC' | 'STANDARD' | 'PRO' | 'LEGACY'>('ALL')
   const [paymentFilter, setPaymentFilter] = useState<'ALL' | 'PAID' | 'UNPAID'>('ALL')
+  const [page, setPage] = useState(1)
+  const [loaded, setLoaded] = useState(false)
   const [expandedOrg, setExpandedOrg] = useState<string | null>(null)
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null)
@@ -127,10 +137,9 @@ export default function SuperAdminPage() {
 
   const loadData = useCallback(async () => {
     setLoading(true)
-    const [orgsRes, statsRes, holidaysRes] = await Promise.all([
+    const [orgsRes, statsRes] = await Promise.all([
       api.get('/api/v1/super-admin/organizations'),
       api.get('/api/v1/super-admin/stats'),
-      api.get('/api/v1/master-holidays?bsYear=2082'),
     ])
     if (orgsRes.data) {
       const d = orgsRes.data as Record<string, unknown>
@@ -148,16 +157,11 @@ export default function SuperAdminPage() {
           totalAdmins: s.users?.orgAdmins || 0,
           totalAttendanceRecords: s.attendance?.totalRecords || 0,
         }
-        if (holidaysRes.data) {
-          const hd = holidaysRes.data as Record<string, unknown>
-          const holidays = (hd.holidays || []) as Array<unknown>
-          setStats({ ...baseStats, totalMasterHolidays: holidays.length })
-        } else {
-          setStats(baseStats)
-        }
+        setStats(baseStats)
       }
     }
-    setLastRefreshed(new Date())
+    if (orgsRes.error || statsRes.error) setError(orgsRes.error?.message || statsRes.error?.message || "Could not load platform data")
+    else {setLastRefreshed(new Date());setLoaded(true)}
     setLoading(false)
   }, [])
 
@@ -226,16 +230,7 @@ export default function SuperAdminPage() {
     }
   }
 
-  const markOrgPaid = async (orgId: string) => {
-    const res = await api.patch('/api/v1/super-admin/organizations/' + orgId + '/mark-paid')
-    if (res.error) {
-      setError(res.error.message)
-    } else {
-      loadData()
-      setSuccess('Organization marked as paid')
-      setTimeout(() => setSuccess(''), 3000)
-    }
-  }
+  const paidCurrent = (org: Organization) => !!org.paidAt && org.subscriptionStatus === 'ACTIVE' && (!org.nextBillingDate || Date.parse(org.nextBillingDate)>(lastRefreshed?.getTime() ?? 0))
 
   const deleteOrg = async (orgId: string, orgName: string) => {
     if (!confirm('Schedule "' + orgName + '" for permanent deletion? It will be deleted in 24 hours. You can revive it before then.')) return
@@ -277,31 +272,54 @@ export default function SuperAdminPage() {
     (org.email || '').toLowerCase().includes(searchTerm.toLowerCase())
 
   // Per-tier counts for tab headers (search-aware so headers reflect the list)
+  const legacy = (org: Organization) => org.planTier === 'FREE' || org.planTier === 'OPERATIONS'
   const tierCounts = {
-    FREE: organizations.filter((o) => o.planTier === 'FREE' && searchMatch(o)).length,
-    STANDARD: organizations.filter((o) => o.planTier === 'STANDARD' && searchMatch(o)).length,
-    OPERATIONS: organizations.filter((o) => o.planTier === 'OPERATIONS' && searchMatch(o)).length,
+    ALL: organizations.filter(searchMatch).length,
+    BASIC: organizations.filter(o => o.planTier === 'BASIC' && searchMatch(o)).length,
+    STANDARD: organizations.filter(o => o.planTier === 'STANDARD' && searchMatch(o)).length,
+    PRO: organizations.filter(o => o.planTier === 'PRO' && searchMatch(o)).length,
+    LEGACY: organizations.filter(o => legacy(o) && searchMatch(o)).length,
   }
 
-  // FREE has no payment concept, so the paid/unpaid sub-filter only applies to
-  // STANDARD/OPERATIONS.
-  const filteredOrgs = organizations.filter((org) => {
-    if (org.planTier !== activeTab) return false
+  const filteredOrgs = organizations.filter(org => {
+    if (activeTab === 'LEGACY' ? !legacy(org) : activeTab !== 'ALL' && org.planTier !== activeTab) return false
     if (!searchMatch(org)) return false
-    if (activeTab !== 'FREE' && paymentFilter !== 'ALL') {
-      const isPaid = !!org.paidAt
+    if (paymentFilter !== 'ALL') {
+      if (org.planTier === 'FREE') return false
+      const isPaid = paidCurrent(org)
       if (paymentFilter === 'PAID' && !isPaid) return false
       if (paymentFilter === 'UNPAID' && isPaid) return false
     }
     return true
   })
 
-  const TIER_TABS: Array<{ key: 'FREE' | 'STANDARD' | 'OPERATIONS'; label: string }> = [
-    { key: 'FREE', label: 'Free' },
+  const TIER_TABS = [
+    { key: 'ALL', label: 'All' },
+    { key: 'BASIC', label: 'Basic' },
     { key: 'STANDARD', label: 'Standard' },
-    { key: 'OPERATIONS', label: 'Operations' },
-  ]
+    { key: 'PRO', label: 'Pro' },
+    { key: 'LEGACY', label: 'Legacy' },
+  ] as const
 
+  const pageSize=10
+  useEffect(()=>{setPage(1);setExpandedOrg(null)},[searchTerm,activeTab,paymentFilter])
+  const pageCount=Math.max(1,Math.ceil(filteredOrgs.length/pageSize))
+  const currentPage=Math.min(page,pageCount)
+  const visibleOrgs=filteredOrgs.slice((currentPage-1)*pageSize,currentPage*pageSize)
+  const lifecycle=(org:Organization):{label:string;tone:string}=>{
+    if(org.planTier==='FREE')return{label:'Legacy free',tone:'bg-slate-100 text-slate-600'}
+    switch(org.subscriptionStatus){
+      case 'TRIALING':return {label:'Trial',tone:'bg-blue-50 text-blue-700'}
+      case 'ACTIVE':return paidCurrent(org)?{label:'Paid',tone:'bg-emerald-50 text-emerald-800'}:{label:'Active · review',tone:'bg-amber-50 text-amber-800'}
+      case 'GRACE_PERIOD':case 'PAST_DUE':return {label:'Grace / past due',tone:'bg-amber-50 text-amber-800'}
+      case 'EXPIRED':case 'SUSPENDED':case 'CANCELLED':return{label:org.subscriptionStatus[0]+org.subscriptionStatus.slice(1).toLowerCase(),tone:'bg-rose-50 text-rose-700'}
+      default:return{label:'Not assigned',tone:'bg-slate-100 text-slate-600'}
+    }
+  }
+  const trialCount=organizations.filter(o=>o.subscriptionStatus==='TRIALING').length
+  const reviewCount=organizations.filter(o=>['PAST_DUE','GRACE_PERIOD','EXPIRED','SUSPENDED'].includes(o.subscriptionStatus||'')).length
+  const scheduledCount=organizations.filter(o=>!!o.scheduledDeleteAt).length
+  const planBreakdown=TIER_TABS.filter(t=>t.key!=='ALL').map(t=>({...t,count:organizations.filter(o=>t.key==='LEGACY'?legacy(o):o.planTier===t.key).length}))
   if (isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-white">
@@ -312,80 +330,12 @@ export default function SuperAdminPage() {
   if (!user) return null
 
   return (
-    <div className="min-h-screen bg-white">
-      {/* Header — Stripe-style: white, thin border, compact */}
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-6xl px-6">
-          <div className="flex h-14 items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Shield className="h-4 w-4 text-slate-900" />
-              <span className="text-sm font-semibold text-slate-900">Super Admin</span>
-              <span className="text-slate-300">|</span>
-              <span className="text-xs text-slate-500">Platform Management</span>
-            </div>
-            <div className="flex items-center gap-1">
-              {lastRefreshed && (
-                <span className="mr-2 text-xs text-slate-400">
-                  Synced{' '}
-                  {lastRefreshed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                </span>
-              )}
-              <button
-                onClick={loadData}
-                disabled={loading}
-                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-40"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                Refresh
-              </button>
-              <button
-                onClick={() => router.push('/super-admin/branches')}
-                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
-              >
-                <Building className="h-3.5 w-3.5" />
-                Branches
-              </button>
-              <button
-                onClick={() => router.push('/super-admin/holidays')}
-                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
-              >
-                <CalendarCheck className="h-3.5 w-3.5" />
-                Holidays
-              </button>
-              <button
-                onClick={() => router.push('/super-admin/tds-slabs')}
-                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
-              >
-                <Calculator className="h-3.5 w-3.5" />
-                TDS Slabs
-              </button>
-              <button
-                onClick={() => router.push('/super-admin/subscriptions')}
-                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
-              >
-                <CreditCard className="h-3.5 w-3.5" />
-                Subscriptions
-              </button>
-              <button
-                onClick={() => router.push('/super-admin/plans')}
-                className="flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-slate-800"
-              >
-                <ToggleRight className="h-3.5 w-3.5" />
-                Feature Flags
-              </button>
-              <div className="mx-1 h-4 w-px bg-slate-200" />
-              <button
-                onClick={logout}
-                className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-6xl px-6 py-8">
+    <div className="min-h-screen bg-[#f5f7fa]">
+      <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div><p className="text-xs font-semibold uppercase tracking-wider text-teal-700">PLATFORM MANAGEMENT</p><h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">Platform overview</h1><p className="mt-1 text-sm text-slate-600">Manage organizations, packages and subscription access.</p></div>
+          <div className="flex flex-wrap items-center gap-2"><button onClick={loadData} disabled={loading} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading?'animate-spin':''}`}/>Refresh</button><button onClick={()=>setShowCreateModal(true)} className="flex items-center gap-2 rounded-lg ax-primary px-4 py-2.5 text-sm font-semibold text-white"><Plus className="h-4 w-4"/>New organization</button></div>
+        </header>
         {/* Alerts */}
         {error && (
           <div className="mb-5 flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 px-4 py-3">
@@ -405,67 +355,30 @@ export default function SuperAdminPage() {
           </div>
         )}
 
-        {/* Stats — Stripe-style horizontal metric strip */}
-        {stats && (
-          <div className="mb-8 grid grid-cols-7 gap-0 overflow-hidden rounded-xl border border-slate-200">
-            {[
-              { label: 'Organizations', value: stats.totalOrganizations, icon: Building },
-              { label: 'Active', value: stats.activeOrganizations, icon: Activity },
-              { label: 'Total Users', value: stats.totalUsers, icon: Users },
-              { label: 'Employees', value: stats.totalEmployees ?? 0, icon: UsersRound },
-              { label: 'Org Admins', value: stats.totalAdmins ?? 0, icon: Shield },
-              { label: 'Attendance', value: stats.totalAttendanceRecords, icon: Zap },
-              { label: 'Holidays', value: stats.totalMasterHolidays || 0, icon: CalendarCheck },
-            ].map((s, i) => (
-              <div
-                key={s.label}
-                className={`bg-white px-5 py-4 ${i < 6 ? 'border-r border-slate-200' : ''}`}
-              >
-                <div className="mb-2 flex items-center gap-1.5">
-                  <s.icon className="h-3 w-3 text-slate-400" />
-                  <span className="text-[11px] font-medium text-slate-500">{s.label}</span>
-                </div>
-                <p className="text-xl font-semibold tracking-tight text-slate-900">
-                  {s.value.toLocaleString()}
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Toolbar */}
-        <div className="mb-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <h2 className="text-sm font-semibold text-slate-900">Organizations</h2>
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-              {filteredOrgs.length}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search organizations..."
-                className="w-64 rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-4 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-300 focus:outline-none focus:ring-2 focus:ring-slate-200"
-              />
-            </div>
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              New Organization
-            </button>
-          </div>
+        <section className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Platform metrics">
+          {[
+            {label:'Organizations',value:stats?.totalOrganizations,icon:Building,tone:'bg-blue-50 text-blue-700',hint:'Registered organizations'},
+            {label:'Active organizations',value:stats?.activeOrganizations,icon:Activity,tone:'bg-teal-50 text-teal-700',hint:'Enabled organizations'},
+            {label:'Employees',value:stats?.totalEmployees,icon:UsersRound,tone:'bg-indigo-50 text-indigo-700',hint:'Across organizations'},
+            {label:'Attendance records',value:stats?.totalAttendanceRecords,icon:CalendarCheck,tone:'bg-amber-50 text-amber-800',hint:'All-time attendance'}
+          ].map(({label,value,icon:Icon,tone,hint})=><div key={label} className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:gap-3"><span className={`inline-flex shrink-0 rounded-lg p-2 ${tone}`}><Icon className="h-5 w-5"/></span><div className="min-w-0"><p className="text-sm font-semibold leading-5 text-slate-600">{label}</p><p className="mt-0.5 text-2xl font-semibold leading-8 tabular-nums text-slate-900">{value==null?'—':value.toLocaleString()}</p><p className="text-xs leading-5 text-slate-500">{hint}</p></div></div>)}
+        </section>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex items-start justify-between gap-2"><div><h2 className="text-base font-semibold text-slate-900">Package distribution</h2><p className="mt-1 text-xs text-slate-500">Current organization plans</p></div><button onClick={()=>router.push('/super-admin/plans')} className="text-xs font-semibold text-teal-700 hover:underline">Manage plans <ArrowRight className="inline h-3.5 w-3.5"/></button></div>
+            <div className="mt-4 space-y-3">{planBreakdown.filter(t=>t.key!=='LEGACY'||t.count>0).map((t,i)=><button key={t.key} onClick={()=>{setActiveTab(t.key);setPaymentFilter('ALL');setSearchTerm('')}} className="flex w-full items-center gap-3 text-left hover:text-teal-700"><span className="w-24 text-sm font-semibold text-slate-700">{t.label}</span><span className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100"><span className={`block h-full rounded-full ${['bg-teal-400','bg-teal-600','bg-teal-800','bg-slate-400'][i]}`} style={{width:`${organizations.length?100*t.count/organizations.length:0}%`}}/></span><b className="w-5 text-right text-sm tabular-nums">{loaded?t.count:'—'}</b></button>)}</div>
+          </section>
+          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex items-start justify-between gap-2"><div><h2 className="text-base font-semibold text-slate-900">Operations watchlist</h2><p className="mt-1 text-xs text-slate-500">Subscription and account status</p></div><button onClick={()=>router.push('/super-admin/subscriptions')} className="text-xs font-semibold text-teal-700 hover:underline">Subscriptions <ArrowRight className="inline h-3.5 w-3.5"/></button></div><div className="mt-4 divide-y divide-slate-100">{[
+            {label:'Organizations on trial',value:trialCount,icon:Clock,tone:'bg-blue-50 text-blue-700'},
+            {label:'Subscription needs review',value:reviewCount,icon:AlertTriangle,tone:'bg-amber-50 text-amber-800'},
+            {label:'Scheduled deletions',value:scheduledCount,icon:Trash2,tone:'bg-rose-50 text-rose-700'}
+          ].map(o=><div key={o.label} className="flex items-center gap-3 py-2.5"><span className={`rounded-lg p-2 ${o.tone}`}><o.icon className="h-4 w-4"/></span><span className="flex-1 text-sm font-medium text-slate-700">{o.label}</span><span className="text-lg font-semibold tabular-nums text-slate-900">{loaded?o.value:'—'}</span></div>)}</div></section>
         </div>
-
+        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold text-slate-900">Organizations <span className="ml-1 text-sm font-medium text-slate-500">({filteredOrgs.length})</span></h2><p className="mt-1 text-xs text-slate-500">Search and open an organization to manage its account.</p></div><div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/><input type="search" value={searchTerm} onChange={e=>setSearchTerm(e.target.value)} placeholder="Search organizations..." className="w-64 max-w-full rounded-lg border border-slate-200 py-2.5 pl-9 pr-3 text-sm focus:ring-2 focus:ring-teal-200"/></div></div>
         {/* Tier tabs */}
-        <div className="mb-4 flex items-center justify-between border-b border-slate-200">
-          <div className="flex items-center gap-1">
-            {TIER_TABS.map((tab) => {
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200">
+          <div className="flex flex-wrap items-center gap-1">
+            {TIER_TABS.filter(t=>t.key!=='LEGACY'||organizations.some(legacy)).map((tab) => {
               const isActive = activeTab === tab.key
               return (
                 <button
@@ -475,16 +388,16 @@ export default function SuperAdminPage() {
                     setPaymentFilter('ALL')
                     setExpandedOrg(null)
                   }}
-                  className={`-mb-px flex items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-medium transition-colors ${
+                  className={`-mb-px flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
                     isActive
-                      ? 'border-slate-900 text-slate-900'
+                      ? 'border-teal-700 text-teal-800'
                       : 'border-transparent text-slate-500 hover:text-slate-800'
                   }`}
                 >
                   {tab.label}
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                      isActive ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-500'
+                      isActive ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-500'
                     }`}
                   >
                     {tierCounts[tab.key]}
@@ -495,7 +408,7 @@ export default function SuperAdminPage() {
           </div>
 
           {/* Paid / Unpaid sub-filter — hidden for FREE (no payment concept) */}
-          {activeTab !== 'FREE' && (
+          {(
             <div className="flex items-center gap-1 pb-2">
               {(['ALL', 'PAID', 'UNPAID'] as const).map((f) => (
                 <button
@@ -507,152 +420,36 @@ export default function SuperAdminPage() {
                         ? 'bg-emerald-100 text-emerald-700'
                         : f === 'UNPAID'
                           ? 'bg-amber-100 text-amber-700'
-                          : 'bg-slate-900 text-white'
+                          : 'bg-teal-700 text-white'
                       : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
                   }`}
                 >
-                  {f === 'ALL' ? 'All' : f === 'PAID' ? 'Paid' : 'Unpaid'}
+                  {f === 'ALL' ? 'All payments' : f === 'PAID' ? 'Paid' : 'Not paid'}
                 </button>
               ))}
             </div>
           )}
         </div>
 
-        {/* Organization Table */}
-        <div className="overflow-hidden rounded-xl border border-slate-200">
-          {/* Table header */}
-          <div className="grid grid-cols-12 gap-4 border-b border-slate-200 bg-slate-50 px-5 py-2.5">
-            <div className="col-span-4 text-[11px] font-medium uppercase tracking-wider text-slate-500">
-              Organization
-            </div>
-            <div className="col-span-2 text-[11px] font-medium uppercase tracking-wider text-slate-500">
-              Users
-            </div>
-            <div className="col-span-2 text-[11px] font-medium uppercase tracking-wider text-slate-500">
-              Features
-            </div>
-            <div className="col-span-2 text-[11px] font-medium uppercase tracking-wider text-slate-500">
-              Created
-            </div>
-            <div className="col-span-1 text-[11px] font-medium uppercase tracking-wider text-slate-500">
-              Status
-            </div>
-            <div className="col-span-1" />
-          </div>
-
-          {/* Rows */}
+        <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <div>
+          <div className="hidden grid-cols-12 gap-4 border-b bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-600 lg:grid"><div className="col-span-4">Organization</div><div className="col-span-2">Plan</div><div className="col-span-2">Employees</div><div className="col-span-2">Subscription</div><div className="col-span-2">Account</div></div>
           <div className="divide-y divide-slate-100">
-            {filteredOrgs.map((org) => {
-              const isExpanded = expandedOrg === org.id
-              return (
-                <div key={org.id}>
-                  {/* Main row */}
-                  <div
-                    className="grid cursor-pointer grid-cols-12 items-center gap-4 px-5 py-3.5 transition-colors hover:bg-slate-50/50"
-                    onClick={() => setExpandedOrg(isExpanded ? null : org.id)}
-                  >
-                    {/* Name + email */}
-                    <div className="col-span-4">
-                      <div className="flex items-center gap-2.5">
-                        <div
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${org.isActive ? 'bg-slate-900' : 'bg-slate-300'}`}
-                        >
-                          <Building className="h-3.5 w-3.5 text-white" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <p className="truncate text-sm font-medium text-slate-900">{org.name}</p>
-                            {org.planTier !== 'FREE' &&
-                              (org.paidAt ? (
-                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                                  <CheckCircle className="h-2.5 w-2.5" />
-                                  Paid
-                                </span>
-                              ) : (
-                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
-                                  <AlertCircle className="h-2.5 w-2.5" />
-                                  Unpaid
-                                </span>
-                              ))}
-                          </div>
-                          <p className="truncate text-xs text-slate-400">{org.email || '—'}</p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Users breakdown */}
-                    <div className="col-span-2">
-                      <p className="text-sm font-medium text-slate-900">{org.stats.totalUsers}</p>
-                      <p className="text-xs text-slate-400">
-                        {org.stats.totalAdmins} admin · {org.stats.totalEmployees} emp
-                      </p>
-                    </div>
-
-                    {/* Feature pills */}
-                    <div className="col-span-2 flex flex-wrap items-center gap-1">
-                      {FEATURE_CONFIG.map((f) => {
-                        const enabled = (org as unknown as Record<string, unknown>)[
-                          f.key
-                        ] as boolean
-                        return (
-                          <span
-                            key={f.key}
-                            className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${enabled ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-400'}`}
-                          >
-                            <f.icon className="h-2.5 w-2.5" />
-                            {f.label}
-                          </span>
-                        )
-                      })}
-                    </div>
-
-                    {/* Created */}
-                    <div className="col-span-2">
-                      <p className="text-xs text-slate-600">
-                        {new Date(org.createdAt).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })}
-                      </p>
-                    </div>
-
-                    {/* Status */}
-                    <div className="col-span-1">
-                      {org.scheduledDeleteAt ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-medium text-rose-700">
-                          <Clock className="h-2.5 w-2.5" />
-                          Deleting
-                        </span>
-                      ) : org.inactivityNoticeAt ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
-                          <AlertTriangle className="h-2.5 w-2.5" />
-                          Inactive
-                        </span>
-                      ) : (
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${org.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}
-                        >
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${org.isActive ? 'bg-emerald-500' : 'bg-slate-400'}`}
-                          />
-                          {org.isActive ? 'Active' : 'Inactive'}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Expand */}
-                    <div className="col-span-1 flex justify-end">
-                      <ChevronDown
-                        className={`h-4 w-4 text-slate-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
-                      />
-                    </div>
-                  </div>
-
+            {visibleOrgs.map(org=>{
+              const isExpanded=expandedOrg===org.id
+              const sub=lifecycle(org)
+              return (<div key={org.id}>
+                <button type="button" aria-expanded={isExpanded} onClick={()=>setExpandedOrg(isExpanded?null:org.id)} className="ax-row grid w-full grid-cols-2 items-center gap-x-4 gap-y-2 px-5 py-3 text-left lg:grid-cols-12 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600">
+                  <div className="col-span-2 flex min-w-0 lg:col-span-4 items-center gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-teal-50 text-teal-800"><Building className="h-4 w-4"/></span><div className="min-w-0"><p className="truncate text-base font-semibold text-slate-900">{org.name}</p><p className="truncate text-sm text-slate-600">{org.email||'—'}</p></div></div>
+                  <div className="text-lg font-semibold leading-6 text-slate-800 lg:col-span-2"><p className="text-xs text-slate-500 lg:hidden">Package</p>{org.planTier==='FREE'?'Legacy Free':org.planTier==='OPERATIONS'?'Legacy Operations':org.planTier[0]+org.planTier.slice(1).toLowerCase()}</div>
+                  <div className="lg:col-span-2"><p className="text-xs text-slate-500 lg:hidden">Employees</p><p className="text-sm font-semibold text-slate-900">{org.stats.totalEmployees}</p><p className="text-xs text-slate-500">{org.stats.totalAdmins} admin</p></div>
+                  <div className="lg:col-span-2"><p className="text-xs text-slate-500 lg:hidden">Subscription</p><span className={`inline-flex rounded-full px-2 py-1 text-[11px] font-semibold ${sub.tone}`}>{sub.label}</span></div>
+                  <div className="flex items-center justify-between lg:col-span-2 gap-2"><span className={`rounded-full px-2 py-1 text-[11px] font-semibold ${org.scheduledDeleteAt?'bg-rose-50 text-rose-700':org.isActive?'bg-emerald-50 text-emerald-800':'bg-slate-100 text-slate-600'}`}>{org.scheduledDeleteAt?'Deleting':org.isActive?'Enabled':'Disabled'}</span><ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${isExpanded?'rotate-180':''}`}/></div>
+                </button>
                   {/* Expanded panel */}
                   {isExpanded && (
-                    <div className="border-t border-slate-100 bg-slate-50/50 px-5 py-5">
-                      <div className="grid grid-cols-3 gap-6">
+                    <div className="border-t border-teal-100 bg-[#f4faf8] px-5 py-5">
+                      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
                         {/* Statistics */}
                         <div>
                           <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -689,10 +486,6 @@ export default function SuperAdminPage() {
                           <div className="space-y-2">
                             {[
                               {
-                                label: 'Language',
-                                value: org.language === 'NEPALI' ? 'Nepali' : 'English',
-                              },
-                              {
                                 label: 'Calendar',
                                 value:
                                   org.calendarMode === 'NEPALI' ? 'Bikram Sambat' : 'Gregorian',
@@ -716,9 +509,9 @@ export default function SuperAdminPage() {
                         {/* Features + Actions */}
                         <div>
                           <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                            Features
+                            Payroll settings
                           </p>
-                          <div className="mb-4 space-y-2">
+                          <details className="mb-4 space-y-2 rounded-lg border bg-white p-2"><summary className="cursor-pointer text-xs font-medium">Statutory deductions</summary>
                             {FEATURE_CONFIG.map((f) => {
                               const enabled = (org as unknown as Record<string, unknown>)[
                                 f.key
@@ -746,40 +539,13 @@ export default function SuperAdminPage() {
                                 </button>
                               )
                             })}
+                          </details>
+
+                          <div className="mb-3 rounded-lg border border-slate-200 bg-white px-3 py-3">
+                            <div className="flex items-center gap-2 text-sm font-semibold"><CreditCard className="h-4 w-4 text-teal-700"/> Subscription</div>
+                            <p className="mt-1 text-sm text-slate-600">{lifecycle(org).label}{org.nextBillingDate ? ' · Renewal ' + new Date(org.nextBillingDate).toLocaleDateString('en-GB',{timeZone:'Asia/Kathmandu'}) : ''}</p>
+                            <Link href={`/super-admin/subscriptions?organization=${encodeURIComponent(org.id)}&name=${encodeURIComponent(org.name)}`} className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-teal-700 hover:underline">Manage subscription <ArrowRight className="h-3.5 w-3.5"/></Link>
                           </div>
-
-                          {/* Payment — STANDARD/OPERATIONS only (FREE has no payment) */}
-                          {org.planTier !== 'FREE' && (
-                            <div className="mb-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5">
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-1.5">
-                                  <CreditCard className="h-3.5 w-3.5 text-slate-400" />
-                                  <span className="text-xs font-medium text-slate-700">
-                                    {org.paidAt ? 'Paid' : 'Unpaid'}
-                                  </span>
-                                </div>
-                                {org.paidAt ? (
-                                  <span className="text-[11px] text-slate-400">
-                                    {new Date(org.paidAt).toLocaleDateString('en-US', {
-                                      month: 'short', day: 'numeric', year: 'numeric',
-                                    })}
-                                  </span>
-                                ) : (
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      markOrgPaid(org.id)
-                                    }}
-                                    className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-medium text-white transition-colors hover:bg-emerald-700"
-                                  >
-                                    <CheckCircle className="h-3 w-3" />
-                                    Mark Paid
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          )}
-
                           {/* Deletion status banner */}
                           {org.scheduledDeleteAt && (
                             <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2">
@@ -796,36 +562,9 @@ export default function SuperAdminPage() {
                               </p>
                             </div>
                           )}
-                          {org.inactivityNoticeAt && !org.scheduledDeleteAt && (() => {
-                            const noticeTime = new Date(org.inactivityNoticeAt).getTime()
-                            const deleteAt = noticeTime + 48 * 60 * 60 * 1000
-                            const hoursLeft = Math.max(0, Math.ceil((deleteAt - Date.now()) / (60 * 60 * 1000)))
-                            return (
-                              <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
-                                <div className="flex items-center justify-between">
-                                  <div className="flex items-center gap-1.5 text-xs font-medium text-amber-700">
-                                    <AlertTriangle className="h-3.5 w-3.5" />
-                                    Inactivity notice sent
-                                  </div>
-                                  <span className="text-[11px] font-semibold text-amber-700">
-                                    {hoursLeft === 0 ? 'Deleting soon' : `${hoursLeft}h remaining`}
-                                  </span>
-                                </div>
-                                <p className="mt-1 text-[11px] text-amber-600">
-                                  Notice sent on{' '}
-                                  {new Date(org.inactivityNoticeAt).toLocaleString('en-US', {
-                                    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-                                  })}
-                                  {' '}— auto-deletes at{' '}
-                                  {new Date(deleteAt).toLocaleString('en-US', {
-                                    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-                                  })}
-                                </p>
-                              </div>
-                            )
-                          })()}
+                          {org.inactivityNoticeAt && !org.scheduledDeleteAt && <p className="mb-3 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">Previously inactive. Customer data is retained; inactivity does not schedule deletion.</p>}
 
-                          <div className="flex gap-2 border-t border-slate-200 pt-2">
+                          <details className="rounded-lg border border-slate-200 bg-white p-3"><summary className="cursor-pointer text-sm font-semibold text-slate-700">Account status &amp; deletion</summary><div className="mt-3 flex flex-wrap gap-2">
                             <button
                               onClick={(e) => {
                                 e.stopPropagation()
@@ -874,6 +613,7 @@ export default function SuperAdminPage() {
                               <AlertTriangle className="h-3.5 w-3.5" />
                             </button>
                           </div>
+                          </details>
                         </div>
                       </div>
                     </div>
@@ -882,7 +622,7 @@ export default function SuperAdminPage() {
               )
             })}
 
-            {filteredOrgs.length === 0 && (
+            {loaded && filteredOrgs.length === 0 && (
               <div className="px-5 py-16 text-center">
                 <Building className="mx-auto mb-3 h-8 w-8 text-slate-300" />
                 <p className="mb-1 text-sm font-medium text-slate-900">No organizations found</p>
@@ -891,7 +631,7 @@ export default function SuperAdminPage() {
                 </p>
                 <button
                   onClick={() => setShowCreateModal(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800"
+                  className="inline-flex items-center gap-1.5 rounded-lg ax-primary px-4 py-2 text-xs font-medium text-white transition-colors"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   New Organization
@@ -899,7 +639,10 @@ export default function SuperAdminPage() {
               </div>
             )}
           </div>
+          </div>
         </div>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500"><span>{filteredOrgs.length?`Showing ${(currentPage-1)*pageSize+1}–${Math.min(currentPage*pageSize,filteredOrgs.length)} of ${filteredOrgs.length}`:'No organizations match'}</span><div className="flex items-center gap-2"><button aria-label="Previous page" disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)} className="rounded border p-1.5 disabled:opacity-30"><ChevronLeft className="h-4 w-4"/></button><span>Page {currentPage} of {pageCount}</span><button aria-label="Next page" disabled={currentPage>=pageCount} onClick={()=>setPage(currentPage+1)} className="rounded border p-1.5 disabled:opacity-30"><ChevronRight className="h-4 w-4"/></button></div></div>
+        </section>
       </div>
 
       {/* Create Org Modal */}
@@ -1090,7 +833,7 @@ export default function SuperAdminPage() {
               <button
                 onClick={handleCreateOrg}
                 disabled={loading}
-                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                className="flex flex-1 items-center justify-center gap-2 rounded-lg ax-primary py-2 text-xs font-medium text-white transition-colors disabled:opacity-50"
               >
                 {loading ? (
                   <>

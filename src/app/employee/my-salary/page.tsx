@@ -478,7 +478,7 @@ export default function MySalaryHistoryPage() {
               {preview && (
                 <button
                   onClick={downloadFromPreview}
-                  className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
+                  className="flex items-center gap-2 rounded-lg ax-primary px-4 py-2 text-sm font-medium text-white transition-colors"
                 >
                   <Download className="h-4 w-4" />
                   {t('payroll.download', lang)}
@@ -524,7 +524,7 @@ export default function MySalaryHistoryPage() {
                 <DollarSign className="h-5 w-5 text-white" />
               </div>
               <div>
-                <h1 className="text-base font-bold text-gray-900">{t('payroll.mySalary', lang)}</h1>
+                <h1 className="text-lg font-bold sm:text-2xl text-gray-900">{t('payroll.mySalary', lang)}</h1>
                 <p className="text-xs text-gray-500">
                   {user.firstName} {user.lastName}
                 </p>
@@ -536,7 +536,7 @@ export default function MySalaryHistoryPage() {
 
       <div className="mx-auto max-w-5xl space-y-6 px-4 py-6">
         {/* ── Filters ── */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
           {/* Mode toggle */}
           <div className="mb-4 flex items-center gap-2">
             {(['monthly', 'range'] as const).map((mode) => (
@@ -546,7 +546,7 @@ export default function MySalaryHistoryPage() {
                 className={
                   'rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ' +
                   (filterMode === mode
-                    ? 'border-slate-900 bg-slate-900 text-white'
+                    ? 'border-teal-700 bg-teal-700 text-white'
                     : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50')
                 }
               >
@@ -627,7 +627,7 @@ export default function MySalaryHistoryPage() {
             <button
               onClick={loadSalaryData}
               disabled={loadingData}
-              className="flex items-center gap-2 rounded-lg bg-slate-900 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+              className="flex items-center gap-2 rounded-lg ax-primary px-5 py-2 text-sm font-medium text-white transition-colors disabled:opacity-50"
             >
               <Calendar className="h-4 w-4" />
               {loadingData ? t('common.loading', lang) : t('common.view', lang)}
@@ -740,39 +740,39 @@ export default function MySalaryHistoryPage() {
 
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead>
+                  <thead className="ax-table-heading">
                     <tr className="border-b border-slate-100 bg-slate-50/50">
-                      <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
+                      <th className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
                         {t('common.month', lang)}
                       </th>
-                      <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-400">
+                      <th className="px-4 py-3 text-right text-sm font-semibold text-slate-600">
                         {t('payroll.basic', lang)}
                       </th>
-                      <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-400">
+                      <th className="px-4 py-3 text-right text-sm font-semibold text-slate-600">
                         {t('payroll.allowances', lang)}
                       </th>
-                      <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-400">
+                      <th className="px-4 py-3 text-right text-sm font-semibold text-slate-600">
                         {t('payroll.gross', lang)}
                       </th>
-                      <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-400">
+                      <th className="px-4 py-3 text-right text-sm font-semibold text-slate-600">
                         SSF
                       </th>
-                      <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-400">
+                      <th className="px-4 py-3 text-right text-sm font-semibold text-slate-600">
                         PF
                       </th>
-                      <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-400">
+                      <th className="px-4 py-3 text-right text-sm font-semibold text-slate-600">
                         TDS
                       </th>
-                      <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-400">
+                      <th className="px-4 py-3 text-right text-sm font-semibold text-slate-600">
                         {t('payroll.deductions', lang)}
                       </th>
-                      <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-400">
+                      <th className="px-4 py-3 text-right text-sm font-semibold text-slate-600">
                         {t('payroll.netSalary', lang)}
                       </th>
-                      <th className="px-4 py-3 text-center text-xs font-medium uppercase tracking-wider text-slate-400">
+                      <th className="px-4 py-3 text-center text-sm font-semibold text-slate-600">
                         {t('common.status', lang)}
                       </th>
-                      <th className="px-4 py-3 text-center text-xs font-medium uppercase tracking-wider text-slate-400">
+                      <th className="px-4 py-3 text-center text-sm font-semibold text-slate-600">
                         PDF
                       </th>
                     </tr>
@@ -785,7 +785,7 @@ export default function MySalaryHistoryPage() {
                       // ── No payroll record for this month ──
                       if (!monthData) {
                         return (
-                          <tr key={monthKey} className="hover:bg-slate-50/50">
+                          <tr key={monthKey} className="hover:bg-[#e3f2ee]">
                             <td className="px-4 py-3 text-sm text-slate-900">
                               {lang === 'NEPALI'
                                 ? BS_MONTHS_NP[m.bsMonth - 1]
@@ -813,7 +813,7 @@ export default function MySalaryHistoryPage() {
                         // ── Clicking the row opens the payslip detail modal ──
                         <tr
                           key={monthKey}
-                          className="cursor-pointer transition-colors hover:bg-slate-50"
+                          className="cursor-pointer transition-colors hover:bg-[#e3f2ee]"
                           onClick={() =>
                             setSelectedPayslip({ monthData, bsYear: m.bsYear, bsMonth: m.bsMonth })
                           }
@@ -873,7 +873,7 @@ export default function MySalaryHistoryPage() {
                                   e.stopPropagation()
                                   openPreview(monthData.id, m.bsYear, m.bsMonth)
                                 }}
-                                className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1.5 text-[10px] font-medium text-white transition-colors hover:bg-slate-700"
+                                className="inline-flex items-center gap-1 rounded-md ax-primary px-2.5 py-1.5 text-[10px] font-medium text-white transition-colors"
                               >
                                 <ExternalLink className="h-3 w-3" />
                                 PDF
@@ -1048,7 +1048,7 @@ function EmployeePayslipModal({
             {canDownloadPayslips && (
               <button
                 onClick={onViewPdf}
-                className="flex items-center gap-1 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-slate-800"
+                className="flex items-center gap-1 rounded-md ax-primary px-3 py-1.5 text-xs font-medium text-white transition-colors"
               >
                 {isNp ? 'PDF हेर्नुहोस्' : 'View PDF'}
               </button>
@@ -1258,7 +1258,7 @@ function SelectDropdown({
       <select
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="cursor-pointer appearance-none rounded-lg border border-slate-200 bg-white px-3 py-1.5 pr-8 text-sm font-medium text-slate-700 outline-none transition-colors hover:bg-slate-50"
+        className="cursor-pointer appearance-none rounded-lg border border-slate-200 bg-white px-3 py-1.5 pr-8 text-sm font-medium text-slate-700 outline-none transition-colors hover:bg-[#e3f2ee]"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>

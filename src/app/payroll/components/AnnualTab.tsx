@@ -52,9 +52,9 @@ export default function AnnualTab({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-4">
       {/* Filter card */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5">
+      <div className="rounded-xl border border-slate-200 bg-white p-4">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
             <h2 className="mb-1 text-sm font-semibold text-slate-900">
@@ -84,7 +84,7 @@ export default function AnnualTab({
             <button
               onClick={onLoad}
               disabled={loadingAnnual}
-              className="flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+              className="flex items-center gap-2 rounded-lg ax-primary px-4 py-2 text-sm font-medium text-white transition-colors disabled:opacity-50"
             >
               <FileText className="h-4 w-4" />
               {loadingAnnual ? t('common.loading', lang) : t('payroll.viewReport', lang)}
@@ -132,36 +132,36 @@ export default function AnnualTab({
 
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead>
+              <thead className="ax-table-heading">
                 <tr className="border-b border-slate-100 bg-slate-50/50">
-                  <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
+                  <th className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
                     {t('payroll.employee', lang)}
                   </th>
-                  <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-400">
+                  <th className="px-4 py-3 text-right text-sm font-semibold text-slate-600">
                     {t('payroll.annualBasic', lang)}
                   </th>
-                  <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-400">
+                  <th className="px-4 py-3 text-right text-sm font-semibold text-slate-600">
                     {t('payroll.annualGross', lang)}
                   </th>
                   {showSsf && (
-                    <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-400">
+                    <th className="px-4 py-3 text-right text-sm font-semibold text-slate-600">
                       SSF
                     </th>
                   )}
                   {showPf && (
-                    <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-400">
+                    <th className="px-4 py-3 text-right text-sm font-semibold text-slate-600">
                       PF
                     </th>
                   )}
                   {showTds && (
-                    <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-400">
+                    <th className="px-4 py-3 text-right text-sm font-semibold text-slate-600">
                       TDS
                     </th>
                   )}
-                  <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-400">
+                  <th className="px-4 py-3 text-right text-sm font-semibold text-slate-600">
                     {t('payroll.deductions', lang)}
                   </th>
-                  <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-400">
+                  <th className="px-4 py-3 text-right text-sm font-semibold text-slate-600">
                     {t('payroll.annualNet', lang)}
                   </th>
                 </tr>
@@ -169,7 +169,7 @@ export default function AnnualTab({
 
               <tbody className="divide-y divide-slate-100">
                 {annualData.employees.map((emp: any) => (
-                  <tr key={emp.membershipId} className="hover:bg-slate-50/50">
+                  <tr key={emp.membershipId} className="hover:bg-[#e3f2ee]">
                     <td className="px-4 py-3">
                       <div className="text-sm font-medium text-slate-900">
                         {emp.employee.firstName} {emp.employee.lastName}

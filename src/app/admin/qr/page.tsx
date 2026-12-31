@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/auth-context'
 import { api } from '@/lib/api'
 import AdminLayout from '@/components/AdminLayout'
+import { adToBS, BS_MONTHS_EN, BS_MONTHS_NP, toNepaliDigits } from '@/components/BSDatePicker'
 import {
   QrCode,
   Printer,
@@ -71,7 +72,7 @@ function useCountdown(expiresAt: string | null, onExpire: () => void) {
 }
 
 export default function AdminQRPage() {
-  const { user, isLoading, language, features } = useAuth()
+  const { user, isLoading, language, features, calendarMode } = useAuth()
   const isBranchAdmin = user?.role === 'BRANCH_ADMIN'
   const router = useRouter()
   const isNp = language === 'NEPALI'
@@ -254,266 +255,94 @@ export default function AdminQRPage() {
 
   if (!user) return null
 
+  const createdDate = qrData ? (() => {
+    const date = new Date(qrData.qrCode.createdAt)
+    if (calendarMode !== 'NEPALI') return date.toLocaleDateString(isNp ? 'ne-NP' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+    const bs = adToBS(date)
+    const label = `${bs.day} ${(isNp ? BS_MONTHS_NP : BS_MONTHS_EN)[bs.month - 1]} ${bs.year}`
+    return isNp ? `${toNepaliDigits(bs.day)} ${BS_MONTHS_NP[bs.month - 1]} ${toNepaliDigits(bs.year)}` : label
+  })() : '—'
+  const hasImage = Boolean(qrData?.qrImage)
+  const actionClass = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-[#e3f2ee] hover:border-teal-300 disabled:opacity-50'
+
   return (
     <AdminLayout>
-      <div className="space-y-6">
-        {/* Page header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-              {isNp ? 'QR कोड व्यवस्थापन' : 'QR code management'}
-            </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              {isNp
-                ? 'कर्मचारीहरूले स्क्यान गरी उपस्थिति जनाउन सक्छन्'
-                : 'Employees scan to record attendance'}
-            </p>
-          </div>
-          {qrData && (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={printQR}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                {isNp ? 'प्रिन्ट' : 'Print'}
-              </button>
-              <button
-                onClick={downloadQR}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
-              >
-                <Download className="h-3.5 w-3.5" />
-                {isNp ? 'डाउनलोड' : 'Download'}
-              </button>
-            </div>
-          )}
+      <div className="min-w-0 space-y-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">{isNp ? 'QR कोड व्यवस्थापन' : 'QR code management'}</h1>
+          <p className="mt-1 text-sm text-slate-600">{isNp ? 'कर्मचारीहरूको उपस्थितिका लागि QR कोड व्यवस्थापन गर्नुहोस्' : 'Manage the attendance QR used by your employees.'}</p>
         </div>
 
-        {/* Alerts */}
         {error && (
-          <div className="flex items-center gap-2.5 rounded-lg border border-rose-200 bg-rose-50 p-3.5">
-            <AlertCircle className="h-4 w-4 text-rose-500" />
-            <span className="text-xs font-medium text-rose-700">{error}</span>
+          <div role="alert" className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+            <AlertCircle className="h-4 w-4 shrink-0" />{error}
           </div>
         )}
         {success && (
-          <div className="flex items-center gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 p-3.5">
-            <CheckCircle className="h-4 w-4 text-emerald-500" />
-            <span className="text-xs font-medium text-emerald-700">{success}</span>
+          <div role="status" className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+            <CheckCircle className="h-4 w-4 shrink-0" />{success}
           </div>
         )}
 
-        {/* QR Display */}
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {qrData?.qrImage ? (
-            <div className="flex flex-col items-center px-6 pb-6 pt-8">
-              {/* QR Code */}
-              <div className="relative mb-5">
-                <div className="absolute inset-0 -m-1.5 rounded-xl bg-slate-50" />
-                <div className="relative rounded-xl border border-slate-200 bg-white p-5">
-                  <img src={qrData.qrImage} alt="QR Code" className="h-64 w-64" />
-                </div>
-              </div>
-
-              {/* Badge */}
-              <div
-                className={`mb-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${
-                  isStatic ? 'bg-slate-100 text-slate-900' : 'bg-blue-50 text-blue-700'
-                }`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${isStatic ? 'bg-slate-500' : 'bg-blue-500'}`}
-                />
-                {isStatic
-                  ? isNp
-                    ? 'स्थिर QR'
-                    : 'Static QR'
-                  : isNp
-                    ? 'अस्थायी QR (२४ घण्टा)'
-                    : 'Temporary QR (24h)'}
-              </div>
-
-              {/* REMOVED: separate countdown timer block — timer now lives in the Expires stat card */}
-
-              {/* Stats */}
-              <div className="grid w-full max-w-xl grid-cols-2 gap-3 md:grid-cols-4">
-                <div className="rounded-lg bg-slate-50 p-3">
-                  <p className="mb-0.5 text-[10px] uppercase tracking-wider text-slate-400">
-                    {isNp ? 'स्क्यान' : 'Scans'}
-                  </p>
-                  <p className="text-xl font-semibold tracking-tight text-slate-900">
-                    {qrData.qrCode.scanCount}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-3">
-                  <p className="mb-0.5 text-[10px] uppercase tracking-wider text-slate-400">
-                    {isNp ? 'सिर्जना' : 'Created'}
-                  </p>
-                  <p className="text-sm font-medium text-slate-900">
-                    {new Date(qrData.qrCode.createdAt).toLocaleDateString('en-US', {
-                      month: 'short',
-                      day: 'numeric',
-                    })}
-                  </p>
-                </div>
-                {/* CHANGED: Expires card now shows live countdown timer for both static and rotating */}
-                <div className="rounded-lg bg-slate-50 p-3">
-                  <p className="mb-0.5 text-[10px] uppercase tracking-wider text-slate-400">
-                    {isNp ? 'समाप्ति' : 'Expires'}
-                  </p>
-                  <p className={`font-mono text-sm font-medium tabular-nums ${countdownColor()}`}>
-                    {timeLeft || (isNp ? 'कहिल्यै' : 'Never')}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-3">
-                  <p className="mb-0.5 text-[10px] uppercase tracking-wider text-slate-400">
-                    {isNp ? 'प्रकार' : 'Type'}
-                  </p>
-                  <p className="text-sm font-medium text-slate-900">
-                    {isStatic ? (isNp ? 'स्थिर' : 'Static') : isNp ? 'अस्थायी' : 'Temp'}
-                  </p>
-                </div>
-              </div>
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-[#d8ebe5] px-4 py-3 sm:px-5">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-[#244a44]"><QrCode className="h-5 w-5" />{isNp ? 'उपस्थिति QR' : 'Attendance QR'}</h2>
+            {hasImage && <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-3 py-1 text-sm font-semibold text-teal-800"><span className="h-2 w-2 rounded-full bg-teal-600" />{isStatic ? (isNp ? 'स्थिर QR' : 'Static QR') : (isNp ? 'अस्थायी QR (२४ घण्टा)' : 'Rotating QR (24h)')}</span>}
+          </header>
+          <div className="grid min-w-0 md:grid-cols-[minmax(240px,0.85fr)_minmax(0,1.15fr)]">
+            <div className="flex min-w-0 flex-col items-center justify-center gap-3 border-b border-slate-200 bg-[#f4f9f7] px-4 py-5 text-center md:border-b-0 md:border-r">
+              {hasImage && qrData ? (
+                <>
+                  <div className="rounded-xl border border-teal-200 bg-white p-3">
+                    <img src={qrData.qrImage} alt="QR Code" className="h-auto w-52 max-w-full sm:w-60" />
+                  </div>
+                  <p className="text-base font-semibold text-slate-900 break-words max-w-full">{user.organization?.name || 'Attend Xpress'}</p>
+                  <p className="text-sm text-slate-600">{isNp ? 'उपस्थिति जनाउन स्क्यान गर्नुहोस्' : 'Scan to clock in or clock out'}</p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <button onClick={printQR} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"><Printer className="h-4 w-4" />{isNp ? 'प्रिन्ट' : 'Print'}</button>
+                    <button onClick={downloadQR} className={actionClass}><Download className="h-4 w-4" />{isNp ? 'डाउनलोड' : 'Download'}</button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="rounded-xl bg-white p-5 text-teal-700"><QrCode className="h-16 w-16" /></div>
+                  <h3 className="text-lg font-semibold text-slate-900">{isNp ? 'कुनै सक्रिय QR कोड छैन' : 'No active QR code'}</h3>
+                  <p className="max-w-xs text-sm text-slate-600">{isBranchAdmin ? (isNp ? 'प्रशासकले QR कोड सिर्जना गर्नुपर्छ।' : 'Ask your organization admin to generate an attendance QR.') : (isNp ? 'उपस्थिति सुरु गर्न QR कोड बनाउनुहोस्।' : 'Generate a QR code to start recording attendance.')}</p>
+                </>
+              )}
             </div>
-          ) : (
-            /* Empty state */
-            <div className="flex flex-col items-center px-6 py-16 text-center">
-              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-xl bg-slate-100">
-                <QrCode className="h-8 w-8 text-slate-400" />
-              </div>
-              <h3 className="mb-1.5 text-lg font-semibold text-slate-900">
-                {isNp ? 'कुनै सक्रिय QR कोड छैन' : 'No active QR code'}
-              </h3>
-              <p className="mb-6 max-w-sm text-sm text-slate-500">
-                {isNp
-                  ? 'उपस्थिति ट्र्याकिङ सुरु गर्न तलबाट QR कोड बनाउनुहोस्'
-                  : 'Generate a QR code below to start tracking attendance'}
-              </p>
-            </div>
-          )}
-        </div>
-
-        {/* Action Buttons — generate/regenerate/revoke are org-wide operations,
-            restricted to ORG_ADMIN. BRANCH_ADMIN can view the QR for display
-            at their branch but cannot modify it. */}
-        {!isBranchAdmin && (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            {features.staticQR && (
-              <button
-                onClick={qrData && isStatic ? regenerateStaticQR : generateStaticQR}
-                disabled={generating}
-                className="group flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-slate-300 hover:bg-slate-50/50 disabled:opacity-50"
-              >
-                <div className="rounded-lg bg-slate-100 p-2.5 transition-colors group-hover:bg-slate-100">
-                  <QrCode className="h-5 w-5 text-slate-900" />
-                </div>
-                <div className="flex-1">
-                  <div className="text-sm font-semibold text-slate-900 group-hover:text-slate-800">
-                    {qrData && isStatic
-                      ? isNp
-                        ? 'नयाँ स्थिर QR'
-                        : 'Regenerate static'
-                      : isNp
-                        ? 'स्थिर QR'
-                        : 'Static QR'}
+            <div className="min-w-0 p-4 sm:p-5">
+              {hasImage && qrData && (
+                <>
+                  <h3 className="text-base font-semibold text-slate-900">{isNp ? 'QR विवरण' : 'QR details'}</h3>
+                  <dl className="mt-2 divide-y divide-slate-100 text-sm">
+                    <div className="flex items-center justify-between gap-3 py-2.5"><dt className="text-slate-600">{isNp ? 'स्क्यान' : 'Total scans'}</dt><dd className="font-semibold tabular-nums text-slate-900">{qrData.qrCode.scanCount}</dd></div>
+                    <div className="flex items-center justify-between gap-3 py-2.5"><dt className="text-slate-600">{isNp ? 'सिर्जना' : 'Created'}</dt><dd className="font-semibold text-slate-900 text-right">{createdDate}</dd></div>
+                    <div className="flex items-center justify-between gap-3 py-2.5"><dt className="text-slate-600">{isNp ? 'समाप्ति' : 'Expires'}</dt><dd className={`font-semibold tabular-nums text-right ${countdownColor() || 'text-slate-900'}`}>{timeLeft || (isNp ? 'कहिल्यै' : 'Never')}</dd></div>
+                  </dl>
+                </>
+              )}
+              {!isBranchAdmin && (
+                <div className={hasImage ? 'mt-4 border-t border-slate-200 pt-4' : ''}>
+                  <h3 className="text-base font-semibold text-slate-900">{isNp ? 'QR व्यवस्थापन' : 'Manage QR'}</h3>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {features.staticQR && <button onClick={qrData && isStatic ? regenerateStaticQR : generateStaticQR} disabled={generating} className={qrData ? actionClass : 'inline-flex min-h-10 items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50'}><QrCode className="h-4 w-4" />{qrData && isStatic ? (isNp ? 'नयाँ स्थिर QR' : 'Regenerate static') : (isNp ? 'स्थिर QR' : 'Generate static QR')}</button>}
+                    {features.rotatingQR && <button onClick={generateRotatingQR} disabled={generating} className={actionClass}><RefreshCw className={`h-4 w-4 ${generating ? 'animate-spin' : ''}`} />{isNp ? 'अस्थायी QR' : 'Rotating QR'}</button>}
                   </div>
-                  <div className="mt-0.5 text-xs text-slate-500">
-                    {isNp ? 'प्रिन्ट गरी टाँस्नुहोस्' : 'Print & stick'}
-                  </div>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{isNp ? 'स्थिर QR प्रिन्ट गरेर राख्न सकिन्छ।' : features.rotatingQR ? 'Static QR can be printed and displayed. Rotating QR is valid for 24 hours.' : 'Print and display the static QR at your workplace.'}</p>
+                  {qrData && <button onClick={revokeQR} className="mt-3 inline-flex items-center gap-2 rounded-lg py-2 text-sm font-semibold text-rose-700 hover:text-rose-900"><Trash2 className="h-4 w-4" />{isNp ? 'QR रद्द' : 'Revoke QR'}</button>}
                 </div>
-              </button>
-            )}
-
-            {features.rotatingQR && (
-              <button
-                onClick={generateRotatingQR}
-                disabled={generating}
-                className="group flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-slate-300 hover:bg-slate-50/50 disabled:opacity-50"
-              >
-                <div className="rounded-lg bg-blue-50 p-2.5 transition-colors group-hover:bg-blue-100">
-                  <RefreshCw
-                    className={`h-5 w-5 text-blue-600 ${generating ? 'animate-spin' : ''}`}
-                  />
-                </div>
-                <div className="flex-1">
-                  <div className="text-sm font-semibold text-slate-900 group-hover:text-slate-800">
-                    {isNp ? 'अस्थायी QR' : 'Rotating QR'}
-                  </div>
-                  <div className="mt-0.5 text-xs text-slate-500">
-                    {isNp ? '२४ घण्टा मान्य' : 'Valid 24h'}
-                  </div>
-                </div>
-              </button>
-            )}
-
-            {qrData && (
-              <button
-                onClick={revokeQR}
-                className="group flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition-all hover:border-rose-200 hover:bg-rose-50/30"
-              >
-                <div className="rounded-lg bg-rose-50 p-2.5 transition-colors group-hover:bg-rose-100">
-                  <Trash2 className="h-5 w-5 text-rose-600" />
-                </div>
-                <div className="flex-1">
-                  <div className="text-sm font-semibold text-rose-700 group-hover:text-rose-800">
-                    {isNp ? 'QR रद्द' : 'Revoke QR'}
-                  </div>
-                  <div className="mt-0.5 text-xs text-slate-500">
-                    {isNp ? 'सक्रिय QR रद्द' : 'Revoke active'}
-                  </div>
-                </div>
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Instructions */}
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-5">
-          <h3 className="mb-4 text-sm font-semibold text-slate-900">
-            {isNp ? 'कसरी प्रयोग गर्ने?' : 'How it works'}
-          </h3>
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-            <div className="flex gap-3">
-              <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-slate-200">
-                <span className="text-xs font-semibold text-slate-700">1</span>
-              </div>
-              <div>
-                <p className="mb-0.5 text-xs font-medium text-slate-900">
-                  {isNp ? 'प्रिन्ट गर्नुहोस्' : 'Print'}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {isNp ? 'QR कोड प्रिन्ट गरी टाँस्नुहोस्' : 'Print and display QR code'}
-                </p>
-              </div>
-            </div>
-            <div className="flex gap-3">
-              <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-slate-200">
-                <span className="text-xs font-semibold text-slate-700">2</span>
-              </div>
-              <div>
-                <p className="mb-0.5 text-xs font-medium text-slate-900">
-                  {isNp ? 'स्क्यान' : 'Scan'}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {isNp ? 'कर्मचारीले फोनले स्क्यान गर्छन्' : 'Employees scan with phone'}
-                </p>
-              </div>
-            </div>
-            <div className="flex gap-3">
-              <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-slate-200">
-                <span className="text-xs font-semibold text-slate-700">3</span>
-              </div>
-              <div>
-                <p className="mb-0.5 text-xs font-medium text-slate-900">
-                  {isNp ? 'उपस्थिति' : 'Attendance'}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {isNp ? 'आईडी हालेर चेक इन/आउट' : 'Enter ID to clock in/out'}
-                </p>
-              </div>
+              )}
+              {isBranchAdmin && <p className="mt-4 text-sm text-slate-600">{isNp ? 'QR कोड संस्थाको प्रशासकले व्यवस्थापन गर्छन्।' : 'The organization admin manages this QR code.'}</p>}
             </div>
           </div>
-        </div>
+          <div className="border-t border-slate-200 px-4 py-3 sm:px-5">
+            <h3 className="mb-2 text-sm font-semibold text-slate-900">{isNp ? 'कसरी प्रयोग गर्ने?' : 'How it works'}</h3>
+            <ol className="grid grid-cols-1 gap-2 text-sm text-slate-600 sm:grid-cols-3">
+              {[isNp ? 'QR कोड देखाउनुहोस्' : 'Display the QR code', isNp ? 'कर्मचारीले फोनले स्क्यान गर्छन्' : 'Employees scan with their phone', isNp ? 'आईडी हालेर उपस्थिति जनाउनुहोस्' : 'Enter ID to clock in or out'].map((step, index) => <li key={step} className="flex items-center gap-2"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-50 text-xs font-semibold text-teal-800">{index + 1}</span>{step}</li>)}
+            </ol>
+          </div>
+        </section>
       </div>
     </AdminLayout>
   )

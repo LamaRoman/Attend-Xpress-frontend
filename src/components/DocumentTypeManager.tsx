@@ -48,7 +48,6 @@ export default function DocumentTypeManager({ language = 'ENGLISH' }: DocumentTy
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [formName, setFormName] = useState('')
-  const [formNameNp, setFormNameNp] = useState('')
   const [formDesc, setFormDesc] = useState('')
   const [formRequired, setFormRequired] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -92,7 +91,6 @@ export default function DocumentTypeManager({ language = 'ENGLISH' }: DocumentTy
     setShowForm(false)
     setEditingId(null)
     setFormName('')
-    setFormNameNp('')
     setFormDesc('')
     setFormRequired(false)
   }
@@ -100,7 +98,6 @@ export default function DocumentTypeManager({ language = 'ENGLISH' }: DocumentTy
   const startEdit = (t: DocType) => {
     setEditingId(t.id)
     setFormName(t.name)
-    setFormNameNp(t.nameNp || '')
     setFormDesc(t.description || '')
     setFormRequired(t.isRequired)
     setShowForm(true)
@@ -117,7 +114,6 @@ export default function DocumentTypeManager({ language = 'ENGLISH' }: DocumentTy
     try {
       const body = {
         name: formName.trim(),
-        nameNp: formNameNp.trim() || undefined,
         description: formDesc.trim() || undefined,
         isRequired: formRequired,
       }
@@ -214,7 +210,7 @@ export default function DocumentTypeManager({ language = 'ENGLISH' }: DocumentTy
               resetForm()
               setShowForm(true)
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-lg ax-primary px-3 py-1.5 text-xs font-medium text-white transition-colors"
           >
             <Plus className="h-3.5 w-3.5" />
             {isNp ? 'नयाँ प्रकार' : 'Add Type'}
@@ -257,10 +253,10 @@ export default function DocumentTypeManager({ language = 'ENGLISH' }: DocumentTy
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-500">
-                {isNp ? 'नाम (अंग्रेजी)' : 'Name (English)'}
+                Name
                 <span className="ml-0.5 text-rose-400">*</span>
               </label>
               <input
@@ -271,19 +267,7 @@ export default function DocumentTypeManager({ language = 'ENGLISH' }: DocumentTy
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
               />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-500">
-                {isNp ? 'नाम (नेपाली)' : 'Name (Nepali)'}
-                <span className="ml-1 text-slate-400">({isNp ? 'ऐच्छिक' : 'optional'})</span>
-              </label>
-              <input
-                type="text"
-                value={formNameNp}
-                onChange={(e) => setFormNameNp(e.target.value)}
-                placeholder={isNp ? 'प्रहरी प्रमाणपत्र' : 'e.g. प्रहरी प्रमाणपत्र'}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
-              />
-            </div>
+
           </div>
 
           <div>
@@ -318,7 +302,7 @@ export default function DocumentTypeManager({ language = 'ENGLISH' }: DocumentTy
             <button
               onClick={handleSave}
               disabled={saving || !formName.trim()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg ax-primary px-4 py-2 text-xs font-medium text-white transition-colors disabled:opacity-50"
             >
               {saving ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -382,7 +366,6 @@ export default function DocumentTypeManager({ language = 'ENGLISH' }: DocumentTy
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <p className="text-sm font-medium text-slate-800">{t.name}</p>
-                  {t.nameNp && <span className="text-xs text-slate-400">({t.nameNp})</span>}
                   {t.isRequired && (
                     <span className="inline-flex rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-600">
                       {isNp ? 'अनिवार्य' : 'Required'}

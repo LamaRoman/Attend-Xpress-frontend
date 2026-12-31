@@ -31,7 +31,7 @@ export default function BillingBanner() {
   const router = useRouter()
   const isNp = language === 'NEPALI'
 
-  const status = subscription?.status ?? null
+  const status = subscription?.effectiveStatus ?? subscription?.status ?? null
   const daysLeft = subStatus?.daysLeft ?? null
 
   const shouldShow =
@@ -62,10 +62,10 @@ export default function BillingBanner() {
     ? d === 0
       ? isNp
         ? 'तपाईंको परीक्षण अवधि आज सकिन्छ। पूर्ण पहुँच कायम राख्न अपग्रेड गर्नुहोस्।'
-        : 'Your trial ends today. Upgrade to keep full access.'
+        : 'Your trial ends today. Renew to keep your service active.'
       : isNp
         ? `तपाईंको परीक्षण अवधि ${dLabel} दिनमा सकिन्छ। पूर्ण पहुँच कायम राख्न अपग्रेड गर्नुहोस्।`
-        : `${dLabel} ${d === 1 ? 'day' : 'days'} left in your trial. Upgrade to keep full access.`
+        : `${dLabel} ${d === 1 ? 'day' : 'days'} left in your trial. Renew to keep your service active.`
     : d === 0
       ? isNp
         ? 'तपाईंको ग्रेस अवधि आज सकिन्छ। सेवा जारी राख्न भुक्तानी गर्नुहोस्।'

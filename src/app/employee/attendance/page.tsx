@@ -47,13 +47,8 @@ export default function EmployeeAttendancePage() {
   const router = useRouter()
   const isNp = language === 'NEPALI'
 
-  // Initialise to the BS month that matches the first day of the current AD month
-  // (same anchor MiniCalendar uses for its viewDate)
-  const initViewDate = (() => {
-    const now = new Date()
-    return new Date(now.getFullYear(), now.getMonth(), 1)
-  })()
-  const initBS = adToBS(initViewDate)
+  // Use the current BS month, matching the compact calendar's date anchor.
+  const initBS = adToBS(new Date())
 
   const [selectedYear, setSelectedYear] = useState(initBS.year)
   const [selectedMonth, setSelectedMonth] = useState(initBS.month)
@@ -154,7 +149,7 @@ export default function EmployeeAttendancePage() {
               <Calendar className="h-5 w-5 text-white" />
             </div>
             <div>
-              <h1 className="text-base font-bold text-gray-900">
+              <h1 className="text-lg font-bold sm:text-2xl text-gray-900">
                 {isNp ? 'उपस्थिति इतिहास' : 'Attendance History'}
               </h1>
               <p className="text-xs text-gray-500">
@@ -165,7 +160,7 @@ export default function EmployeeAttendancePage() {
         </div>
       </header>
 
-      <div className="mx-auto w-full flex-1 space-y-4 px-3 py-3">
+      <div className="mx-auto w-full max-w-3xl flex-1 space-y-4 px-3 py-3">
 
         {/* Calendar — navigation drives attendance fetch */}
         <MiniCalendar
@@ -174,11 +169,12 @@ export default function EmployeeAttendancePage() {
           presentDays={presentDays}
           noLeaves={true}
           expanded={true}
+          compactDashboard
           onMonthChange={handleMonthChange}
         />
 
-        {/* Stats + records — capped width so they stay readable below the full-width calendar */}
-        <div className="mx-auto w-full max-w-2xl space-y-4">
+        {/* Calendar, summary and records share the same readable width. */}
+        <div className="mx-auto w-full max-w-3xl space-y-4">
 
         {/* Loading spinner */}
         {loading && (
@@ -254,7 +250,7 @@ export default function EmployeeAttendancePage() {
                   return (
                     <div
                       key={record.id}
-                      className="flex items-center justify-between px-4 py-3 transition-colors hover:bg-slate-50/60"
+                      className="flex items-center justify-between px-4 py-3 transition-colors hover:bg-[#e3f2ee]"
                     >
                       <div className="flex items-center gap-3">
                         <div

@@ -19,6 +19,7 @@ interface Organization {
 
 interface PlanFeatures {
   isActive: boolean
+  historicalReadOnly?: boolean
   tier: string
   featureLeave: boolean
   featureFullPayroll: boolean
@@ -118,6 +119,7 @@ interface AuthContextType {
   language: 'NEPALI' | 'ENGLISH'
   features: Features
   hasInactiveEmployees: boolean
+  historicalReadOnly: boolean
   /** Org subscription (admins only); null for other roles or when not yet loaded. */
   subscription: SubLike | null
   /** Derived status summary (label/copy/colors/days-left) for the current subscription. */
@@ -160,7 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // can surface trial/grace state on every admin page. Other roles never see
   // it, so we skip the fetch and keep it null.
   const isOrgOrBranchAdmin =
-    user?.role === 'ORG_ADMIN' || user?.role === 'BRANCH_ADMIN'
+    user?.role === 'ORG_ADMIN'
   useEffect(() => {
     if (!isOrgOrBranchAdmin) {
       setSubscription(null)
@@ -178,7 +180,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [isOrgOrBranchAdmin])
+  }, [isOrgOrBranchAdmin, user?.id])
 
   const login = async (email: string, password: string) => {
     const res = await api.post('/api/v1/auth/login', { email, password })
@@ -231,9 +233,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isAnyAdmin = isAdmin || isBranchAdmin
   const isAccountant = user?.role === 'ORG_ACCOUNTANT'
   const isSuperAdmin = user?.role === 'SUPER_ADMIN'
+  const historicalReadOnly = !isSuperAdmin && (user?.planFeatures?.historicalReadOnly===true || subscription?.historicalReadOnly===true)
   const branchId = user?.branchId ?? null
   const calendarMode = user?.organization?.calendarMode || 'NEPALI'
-  const language = user?.organization?.language || 'NEPALI'
+  // UI language is English regardless of legacy organization preference.
+  // Calendar mode is independent and continues to support Bikram Sambat.
+  const language: 'NEPALI' | 'ENGLISH' = 'ENGLISH'
 
   const features: Features = {
     payroll: user?.planFeatures?.featureFullPayroll ?? false,
@@ -287,6 +292,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         language,
         features,
         hasInactiveEmployees,
+        historicalReadOnly,
         subscription,
         subStatus,
       }}

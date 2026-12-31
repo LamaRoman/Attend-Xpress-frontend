@@ -1,4 +1,5 @@
 'use client'
+import BrandWordmark from '@/components/BrandWordmark'
 
 import { Suspense, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -52,10 +53,7 @@ function VerifyEmailInner() {
   return (
     <div className="flex min-h-screen flex-col bg-white">
       <div className="flex items-center gap-2 p-6 lg:px-12">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-950">
-          <span className="text-xs font-bold text-white">AX</span>
-        </div>
-        <span className="text-sm font-semibold text-slate-900">Attend Xpress</span>
+        <BrandWordmark />
       </div>
 
       <div className="flex flex-1 items-center justify-center px-6">
@@ -77,7 +75,7 @@ function VerifyEmailInner() {
               <p className="mb-8 text-sm text-slate-500">{message}</p>
               <Link
                 href="/login?verified=1"
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+                className="flex w-full items-center justify-center gap-2 rounded-lg ax-primary py-2.5 text-sm font-medium text-white transition-colors"
               >
                 Sign in
               </Link>
@@ -93,7 +91,7 @@ function VerifyEmailInner() {
               <p className="mb-8 text-sm text-slate-500">{message}</p>
               <Link
                 href="/signup"
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+                className="flex w-full items-center justify-center gap-2 rounded-lg ax-primary py-2.5 text-sm font-medium text-white transition-colors"
               >
                 Back to sign up
               </Link>

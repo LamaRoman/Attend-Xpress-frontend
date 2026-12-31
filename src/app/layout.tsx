@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: 'Attend Xpress',
   description: 'Clock in/out by scanning QR code',
   manifest: '/manifest.json',
+  icons: { icon: '/icon.svg', apple: '/icon.svg' },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
@@ -16,16 +17,14 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
-  themeColor: '#3b82f6',
+  themeColor: '#0f766e',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <head>
-        <link rel="apple-touch-icon" href="/icon-192.png" />
+        <link rel="apple-touch-icon" href="/icon.svg" />
       </head>
       <body>
         <AuthProvider>{children}</AuthProvider>

@@ -261,7 +261,7 @@ export default function EmployeeAttendancePage() {
   }
   const goToday = () => setAnchor(new Date())
 
-  // Group ALL records by check-in date — preserves every record, no overwriting.
+  // Group ALL records by clock-in date — preserves every record, no overwriting.
   // IMPORTANT: checkInTime from the API is a UTC ISO string (e.g. "2026-05-25T19:15Z").
   // The server stores and queries in NPT (Asia/Kathmandu), so we must convert to
   // the NPT local date before grouping — not split on 'T' which gives the UTC date.
@@ -389,7 +389,7 @@ export default function EmployeeAttendancePage() {
   <div class="chip late"><div class="val">${late}</div><div class="lbl">${isNp ? 'ढिलो' : 'Late'}</div></div>
   ${offDayWorkDays > 0 ? `<div class="chip"><div class="val">${offDayWorkDays} · ${offDayWorkHours}h</div><div class="lbl">${isNp ? 'बिदाको दिन काम' : 'Off-day work'}</div></div>` : ''}
 </div>
-<table><thead><tr><th>${isNp ? 'मिति' : 'Date'}</th><th>${isNp ? 'चेक इन' : 'Check In'}</th><th>${isNp ? 'चेक आउट' : 'Check Out'}</th><th>${isNp ? 'घण्टा' : 'Hours'}</th><th>${isNp ? 'स्थिति' : 'Status'}</th></tr></thead>
+<table><thead><tr><th>${isNp ? 'मिति' : 'Date'}</th><th>${isNp ? 'चेक इन' : 'Clock In'}</th><th>${isNp ? 'चेक आउट' : 'Clock Out'}</th><th>${isNp ? 'घण्टा' : 'Hours'}</th><th>${isNp ? 'स्थिति' : 'Status'}</th></tr></thead>
 <tbody>${rowsHtml}</tbody></table>
 <div class="footer">${isNp ? 'प्रिन्ट मिति' : 'Printed'}: ${new Date().toLocaleString()}</div>
 <script>window.onload=()=>{window.print()}<\/script>
@@ -408,7 +408,7 @@ export default function EmployeeAttendancePage() {
 
   return (
     <AdminLayout>
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-4">
         {/* Header */}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -422,7 +422,7 @@ export default function EmployeeAttendancePage() {
             <div>
               {employee ? (
                 <>
-                  <h1 className="text-xl font-semibold text-slate-900">
+                  <h1 className="text-2xl font-bold text-slate-900">
                     {employee.firstName} {employee.lastName}
                   </h1>
                   <p className="text-sm text-slate-500">
@@ -445,7 +445,7 @@ export default function EmployeeAttendancePage() {
                 className={
                   'rounded-md px-4 py-1.5 text-sm font-medium transition-colors ' +
                   (view === v
-                    ? 'bg-white text-slate-900 shadow-sm'
+                    ? 'bg-white text-teal-800 shadow-sm'
                     : 'text-slate-500 hover:text-slate-700')
                 }
               >
@@ -589,12 +589,12 @@ export default function EmployeeAttendancePage() {
             /* ── Table view (weekly / monthly) ── */
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead>
+                <thead className="ax-table-heading">
                   <tr className="border-b border-slate-100 bg-slate-50/50">
-                    {['Date', 'Check In', 'Check Out', 'Hours', 'Status'].map((h) => (
+                    {['Date', 'Clock In', 'Clock Out', 'Hours', 'Status'].map((h) => (
                       <th
                         key={h}
-                        className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400"
+                        className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600"
                       >
                         {h}
                       </th>
@@ -672,7 +672,7 @@ export default function EmployeeAttendancePage() {
                       return (
                         <tr
                           key={record.id}
-                          className={`transition-colors hover:bg-slate-50/50 ${isToday ? 'bg-emerald-50/20' : ''}`}
+                          className={`transition-colors hover:bg-[#e3f2ee] ${isToday ? 'bg-emerald-50/20' : ''}`}
                         >
                           {idx === 0 && (
                             <td className="px-4 py-3 align-top" rowSpan={dayRecords.length}>

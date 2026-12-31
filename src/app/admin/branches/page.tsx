@@ -170,7 +170,7 @@ function BranchesPageInner() {
     <AdminLayout>
       <div className="space-y-6 p-4 md:p-6">
         <header>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">
             {isNp ? 'शाखाहरू' : 'Branches'}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
@@ -191,15 +191,15 @@ function BranchesPageInner() {
         ) : (
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
             <table className="w-full">
-              <thead className="bg-slate-50">
+              <thead className="ax-table-heading bg-slate-50">
                 <tr>
-                  <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
+                  <th className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
                     {isNp ? 'शाखा' : 'Branch'}
                   </th>
-                  <th className="hidden px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400 md:table-cell">
+                  <th className="hidden px-4 py-2.5 text-left text-sm font-semibold text-slate-600 md:table-cell">
                     {isNp ? 'ठेगाना' : 'Address'}
                   </th>
-                  <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
+                  <th className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
                     {isNp ? 'जियोफेन्स' : 'Geofence'}
                   </th>
                   <th className="px-5 py-3" />
@@ -209,7 +209,7 @@ function BranchesPageInner() {
                 {branches.map((b) => {
                   const hasGeo = b.officeLat != null && b.officeLng != null
                   return (
-                    <tr key={b.id} className="hover:bg-slate-50">
+                    <tr key={b.id} className="hover:bg-[#e3f2ee]">
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-2">
                           <Building2 className="h-4 w-4 text-slate-400" />
@@ -415,7 +415,7 @@ function BranchesPageInner() {
                 <button
                   onClick={handleSave}
                   disabled={saving}
-                  className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                  className="rounded-md ax-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
                 >
                   {saving ? (isNp ? 'सुरक्षित गर्दै…' : 'Saving…') : isNp ? 'सुरक्षित गर्नुहोस्' : 'Save'}
                 </button>

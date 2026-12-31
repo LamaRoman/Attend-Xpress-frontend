@@ -1,12 +1,11 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { useAuth } from '@/contexts/auth-context'
 import { api } from '@/lib/api'
 import AdminLayout from '@/components/AdminLayout'
 import DocumentManager from '@/components/DocumentManager'
-import { UpgradeStrip } from '@/components/FeatureLock'
 import { adToBS, BS_MONTHS_NP, BS_MONTHS_EN, toNepaliDigits } from '@/components/BSDatePicker'
 import { Allowance } from '@/app/payroll/types'
 import { activeRecurringAllowanceTotal } from '@/app/payroll/utils'
@@ -21,7 +20,7 @@ import {
 interface UserData {
   id: string; email: string; firstName: string; lastName: string
   employeeId: string; phone?: string | null; role: string; isActive: boolean
-  createdAt: string; shiftStartTime?: string | null; shiftEndTime?: string | null
+  createdAt: string; joinedAt?: string | null; shiftStartTime?: string | null; shiftEndTime?: string | null
   dateOfBirth?: string | null
 }
 
@@ -42,6 +41,8 @@ interface SalaryDetails {
 const ROLE_LABELS: Record<string, { en: string; np: string; color: string }> = {
   ORG_ADMIN:   { en: 'Admin',       np: 'प्रशासक',       color: 'bg-blue-50 text-blue-700'  },
   EMPLOYEE:    { en: 'Employee',    np: 'कर्मचारी',      color: 'bg-slate-100 text-slate-700'},
+  BRANCH_ADMIN: { en: 'Branch admin', np: 'शाखा प्रशासक', color: 'bg-teal-50 text-teal-700' },
+  ORG_ACCOUNTANT: { en: 'Accountant', np: 'लेखापाल', color: 'bg-indigo-50 text-indigo-700' },
   SUPER_ADMIN: { en: 'Super Admin', np: 'सुपर प्रशासक',  color: 'bg-rose-50 text-rose-700'  },
 }
 
@@ -73,7 +74,7 @@ export default function UserDetailPage() {
   const router  = useRouter()
   const params  = useParams()
   const userId  = params.id as string
-  const { user: currentUser, isLoading: authLoading, language, calendarMode, features } = useAuth()
+  const { user: currentUser, isLoading: authLoading, language, calendarMode, features,historicalReadOnly } = useAuth()
   const isNp = language === 'NEPALI'
   const isBs = calendarMode === 'NEPALI'
 
@@ -83,7 +84,10 @@ export default function UserDetailPage() {
   const [activeTab, setActiveTab] = useState<'profile' | 'bank' | 'salary' | 'documents'>('profile')
 
   // Pay-settings (bank + salary share one fetch)
-  const [loadingSettings, setLoadingSettings] = useState(false)
+  const [loadingSettings, setLoadingSettings] = useState(true)
+  const [settingsError, setSettingsError] = useState('')
+  const settingsSequence = useRef(0)
+  const userSequence = useRef(0)
   const [bankDetails,  setBankDetails]  = useState<BankDetails>({ bankName: '', bankAccountName: '', bankAccountNumber: '' })
   const [bankForm,     setBankForm]     = useState<BankDetails>({ bankName: '', bankAccountName: '', bankAccountNumber: '' })
   const [editingBank,  setEditingBank]  = useState(false)
@@ -95,27 +99,43 @@ export default function UserDetailPage() {
   // ── Data loaders ─────────────────────────────────────────────────────────
 
   const fetchUser = useCallback(async () => {
+    const request = ++userSequence.current
+    setLoading(true)
+    setError('')
+    setUserData(null)
     try {
-      setLoading(true)
       const res = await api.get('/api/v1/users')
+      if (request !== userSequence.current) return
       if (res.error) throw new Error(res.error.message)
       const found = (res.data as UserData[])?.find((u) => u.id === userId)
-      if (!found) throw new Error('User not found')
+      if (!found) throw new Error('Employee not found')
       setUserData(found)
     } catch (err: any) {
-      setError(err.message || 'Failed to load user')
+      if (request === userSequence.current) setError(err.message || 'Failed to load employee')
     } finally {
-      setLoading(false)
+      if (request === userSequence.current) setLoading(false)
     }
   }, [userId])
 
   const fetchPaySettings = useCallback(async () => {
+    const request = ++settingsSequence.current
     setLoadingSettings(true)
+    setSettingsError('')
+    setSalaryDetails(null)
+    setBankDetails({ bankName: '', bankAccountName: '', bankAccountNumber: '' })
+    setBankForm({ bankName: '', bankAccountName: '', bankAccountNumber: '' })
+    setEditingBank(false)
     const res = await api.get('/api/v1/payroll/settings')
-    if (res.data) {
+    if (request !== settingsSequence.current) return
+    if (res.error) {
+      setSettingsError(res.error.message || 'Could not load payroll details')
+    } else if (res.data) {
       const employees = Array.isArray(res.data) ? res.data : (res.data as any).employees || []
       const emp = employees.find((e: any) => e.id === userId)
       const ps = emp?.paySettings
+      if (!emp) {
+        setSettingsError(isNp ? 'यो कर्मचारीका लागि तलब विवरण उपलब्ध छैन।' : 'Payroll details are unavailable for this employee.')
+      }
       if (ps) {
         const b: BankDetails = {
           bankName: ps.bankName || '',
@@ -140,7 +160,7 @@ export default function UserDetailPage() {
       }
     }
     setLoadingSettings(false)
-  }, [userId])
+  }, [userId, isNp])
 
   useEffect(() => {
     if (!authLoading && currentUser) {
@@ -150,14 +170,31 @@ export default function UserDetailPage() {
         currentUser.role !== 'SUPER_ADMIN'
       ) { router.push('/'); return }
       fetchUser()
+    } else if (!authLoading && !currentUser) {
+      router.push('/login')
     }
+    return () => { userSequence.current++ }
   }, [authLoading, currentUser, fetchUser, router])
 
+  // Only active employee memberships participate in the existing payroll settings API.
+  const canViewPayroll = !historicalReadOnly && features.payroll && !!userData?.isActive && userData.role === 'EMPLOYEE'
+  const canViewDocuments = features.documentUpload
   useEffect(() => {
-    if (activeTab === 'bank' || activeTab === 'salary') fetchPaySettings()
-  }, [activeTab])
+    if ((activeTab === 'bank' || activeTab === 'salary') && canViewPayroll) void fetchPaySettings()
+    else if ((activeTab === 'bank' || activeTab === 'salary') && !canViewPayroll) setActiveTab('profile')
+    else if (activeTab === 'documents' && !canViewDocuments) setActiveTab('profile')
+    return () => { settingsSequence.current++ }
+  }, [activeTab, canViewPayroll, canViewDocuments, fetchPaySettings])
+
+  useEffect(() => {
+    setActiveTab('profile')
+    setEditingBank(false)
+    setBankError('')
+    setBankSuccess('')
+  }, [userId])
 
   const saveBank = async () => {
+    if (!canViewPayroll || loadingSettings || settingsError) return
     setSavingBank(true); setBankError('')
     const res = await api.put(`/api/v1/payroll/bank/${userId}`, bankForm)
     setSavingBank(false)
@@ -184,15 +221,15 @@ export default function UserDetailPage() {
   if (error || !userData) {
     return (
       <AdminLayout>
-        <div className="mx-auto max-w-4xl px-6 py-10">
+        <div className="space-y-4">
           <button onClick={() => router.push('/users')}
-            className="mb-6 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700">
+            className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-900">
             <ArrowLeft className="h-4 w-4" />
-            {isNp ? 'प्रयोगकर्ताहरू' : 'Back to Users'}
+            {isNp ? 'कर्मचारीहरू' : 'Back to employees'}
           </button>
           <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-4">
             <AlertCircle className="h-5 w-5 text-rose-500" />
-            <p className="text-sm text-rose-700">{error || 'User not found'}</p>
+            <p className="text-sm text-rose-700">{error || 'Employee not found'}</p>
           </div>
         </div>
       </AdminLayout>
@@ -208,7 +245,7 @@ export default function UserDetailPage() {
     { key: 'salary'    as const, label: isNp ? 'तलब विवरण'   : 'Salary',        icon: DollarSign },
     { key: 'bank'      as const, label: isNp ? 'बैंक विवरण'  : 'Bank details',  icon: Banknote   },
     { key: 'documents' as const, label: isNp ? 'कागजातहरू'   : 'Documents',     icon: FileText   },
-  ]
+  ].filter(tab => tab.key === 'profile' || ((tab.key === 'bank' || tab.key === 'salary') && canViewPayroll) || (tab.key === 'documents' && canViewDocuments))
 
   // ── Salary calculations ───────────────────────────────────────────────────
 
@@ -224,26 +261,27 @@ export default function UserDetailPage() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-4xl space-y-6 px-6 py-8">
+      <div className="min-w-0 space-y-4">
 
         {/* Back */}
         <button onClick={() => router.push('/users')}
-          className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700">
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-900">
           <ArrowLeft className="h-4 w-4" />
-          {isNp ? 'प्रयोगकर्ताहरू' : 'Back to Users'}
+          {isNp ? 'कर्मचारीहरू' : 'Back to employees'}
         </button>
 
         {/* Header card */}
-        <div className="rounded-xl border border-slate-200 bg-white p-6">
-          <div className="flex items-center gap-5">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-slate-900">
+        <div className="rounded-xl border border-slate-200 bg-white px-5 py-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-teal-800">
               <span className="text-lg font-bold text-white">{initials}</span>
             </div>
-            <div className="flex-1">
-              <h1 className="text-xl font-semibold text-slate-900">
+            <div className="min-w-0 flex-1">
+              <p className="mb-0.5 text-xs font-medium text-teal-700">{isNp ? 'कर्मचारी विवरण' : 'Employee details'}</p>
+              <h1 className="break-words text-2xl font-bold tracking-tight text-slate-900">
                 {userData.firstName} {userData.lastName}
               </h1>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
                 {userData.employeeId && (
                   <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
                     <Hash className="h-3 w-3" />{userData.employeeId}
@@ -267,46 +305,52 @@ export default function UserDetailPage() {
         </div>
 
         {/* Tabs */}
-        <div className="flex items-center gap-1 border-b border-slate-200">
+        {tabs.length > 1 && <nav aria-label={isNp ? 'कर्मचारी विवरण' : 'Employee sections'} className="flex flex-wrap items-center gap-x-2 border-b border-slate-200">
           {tabs.map((tab) => (
-            <button key={tab.key} onClick={() => setActiveTab(tab.key)}
-              className={`-mb-[1px] inline-flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-xs font-medium transition-colors ${
+            <button key={tab.key} type="button" aria-current={activeTab === tab.key ? 'page' : undefined} onClick={() => setActiveTab(tab.key)}
+              className={`-mb-[1px] inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors ${
                 activeTab === tab.key
-                  ? 'border-slate-900 text-slate-900'
-                  : 'border-transparent text-slate-400 hover:text-slate-600'
+                  ? 'border-teal-700 text-teal-800'
+                  : 'border-transparent text-slate-600 hover:text-teal-800'
               }`}>
               <tab.icon className="h-3.5 w-3.5" />
               {tab.label}
             </button>
           ))}
-        </div>
+        </nav>}
 
         {/* ── Profile ── */}
         {activeTab === 'profile' && (
-          <div className="rounded-xl border border-slate-200 bg-white p-6">
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              <InfoItem icon={<Mail className="h-4 w-4" />}      label={isNp ? 'इमेल' : 'Email'}        value={userData.email} />
-              <InfoItem icon={<Phone className="h-4 w-4" />}     label={isNp ? 'फोन' : 'Phone'}         value={userData.phone || (isNp ? 'उपलब्ध छैन' : 'Not provided')} />
-              <InfoItem icon={<Hash className="h-4 w-4" />}      label={isNp ? 'कर्मचारी आईडी' : 'Employee ID'} value={userData.employeeId || '—'} />
-              <InfoItem icon={<Briefcase className="h-4 w-4" />} label={isNp ? 'भूमिका' : 'Role'}       value={isNp ? roleInfo.np : roleInfo.en} />
-              <InfoItem icon={<Cake className="h-4 w-4" />}      label={isNp ? 'जन्म मिति' : 'Date of birth'}
-                value={userData.dateOfBirth ? formatDOB(userData.dateOfBirth, isBs, isNp) : isNp ? 'उपलब्ध छैन' : 'Not provided'} />
-              <InfoItem icon={<Clock className="h-4 w-4" />}     label={isNp ? 'शिफ्ट समय' : 'Shift time'}
-                value={userData.shiftStartTime && userData.shiftEndTime
-                  ? `${userData.shiftStartTime} – ${userData.shiftEndTime}`
-                  : isNp ? 'संगठन पूर्वनिर्धारित' : 'Org default'} />
-              <InfoItem icon={<Calendar className="h-4 w-4" />}  label={isNp ? 'सिर्जना मिति' : 'Joined'} value={formatDate(userData.createdAt, isBs, isNp)} />
+          <section className="grid min-w-0 gap-4 lg:grid-cols-2">
+            <div className="min-w-0 rounded-xl border border-slate-200 bg-white">
+              <h2 className="border-b border-slate-100 px-5 py-3 text-base font-semibold text-slate-900">{isNp ? 'व्यक्तिगत जानकारी' : 'Personal information'}</h2>
+              <dl className="divide-y divide-slate-100 px-5">
+                <InfoItem icon={<Mail className="h-4 w-4" />} label={isNp ? 'इमेल' : 'Email'} value={userData.email} />
+                <InfoItem icon={<Phone className="h-4 w-4" />} label={isNp ? 'फोन' : 'Phone'} value={userData.phone || (isNp ? 'उपलब्ध छैन' : 'Not provided')} />
+                <InfoItem icon={<Cake className="h-4 w-4" />} label={isNp ? 'जन्म मिति' : 'Date of birth'} value={userData.dateOfBirth ? formatDOB(userData.dateOfBirth, isBs, isNp) : isNp ? 'उपलब्ध छैन' : 'Not provided'} />
+              </dl>
             </div>
-          </div>
+            <div className="min-w-0 rounded-xl border border-slate-200 bg-white">
+              <h2 className="border-b border-slate-100 px-5 py-3 text-base font-semibold text-slate-900">{isNp ? 'रोजगार विवरण' : 'Employment information'}</h2>
+              <dl className="divide-y divide-slate-100 px-5">
+                <InfoItem icon={<Hash className="h-4 w-4" />} label={isNp ? 'कर्मचारी आईडी' : 'Employee ID'} value={userData.employeeId || '—'} />
+                <InfoItem icon={<Clock className="h-4 w-4" />} label={isNp ? 'शिफ्ट समय' : 'Shift time'}
+                  value={userData.shiftStartTime && userData.shiftEndTime ? `${userData.shiftStartTime} – ${userData.shiftEndTime}` : isNp ? 'संगठन पूर्वनिर्धारित' : 'Org default'} />
+                <InfoItem icon={<Calendar className="h-4 w-4" />} label={userData.joinedAt ? (isNp ? 'सामेल मिति' : 'Joined') : (isNp ? 'खाता सिर्जना मिति' : 'Account created')} value={formatDate(userData.joinedAt || userData.createdAt, isBs, isNp)} />
+              </dl>
+            </div>
+          </section>
         )}
 
         {/* ── Salary ── */}
-        {activeTab === 'salary' && (
+        {activeTab === 'salary' && canViewPayroll && (
           <div className="space-y-4">
             {loadingSettings ? (
               <div className="flex justify-center py-16">
                 <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-slate-800" />
               </div>
+            ) : settingsError ? (
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{settingsError} <button onClick={fetchPaySettings} className="font-semibold underline">{isNp ? 'फेरि प्रयास' : 'Retry'}</button></div>
             ) : !salaryDetails || salaryDetails.basicSalary === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-200 py-14 text-center">
                 <DollarSign className="mb-3 h-10 w-10 text-slate-300" />
@@ -320,22 +364,24 @@ export default function UserDetailPage() {
             ) : (
               <>
                 {/* Summary bar */}
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid gap-2 rounded-xl border border-slate-200 bg-white p-2 sm:grid-cols-3">
                   {[
-                    { label: isNp ? 'कुल आम्दानी' : 'Gross salary', value: fmt(gross),    cls: 'bg-slate-900 text-white' },
+                    { label: isNp ? 'कुल आम्दानी' : 'Gross salary', value: fmt(gross),    cls: 'bg-teal-800 text-white' },
                     { label: isNp ? 'कुल कटौती'   : 'Deductions',   value: fmt(totalDed), cls: 'bg-rose-50 text-rose-700 border border-rose-100' },
-                    { label: isNp ? 'खुद तलब'     : 'Net estimate', value: fmt(netEst),   cls: 'bg-emerald-50 text-emerald-700 border border-emerald-100' },
+                    { label: isNp ? 'खुद तलब'     : 'Net before TDS', value: fmt(netEst),   cls: 'bg-emerald-50 text-emerald-700 border border-emerald-100' },
                   ].map(({ label, value, cls }) => (
-                    <div key={label} className={`rounded-xl p-4 text-center ${cls}`}>
-                      <p className="text-[11px] font-medium opacity-70">{label}</p>
-                      <p className="mt-1 text-base font-bold">{value}</p>
+                    <div key={label} className={`rounded-lg p-3 ${cls}`}>
+                      <p className="text-xs font-medium opacity-90">{label}</p>
+                      <p className="mt-1 text-lg font-bold tabular-nums">{value}</p>
                     </div>
                   ))}
                 </div>
 
+                <p className="text-xs text-slate-600">{isNp ? 'यो मासिक अनुमान हो; कर, उपस्थिति र एक पटकको भुक्तानी अन्तिम तलबमा फरक हुन सक्छ।' : 'Monthly configured estimate only, before TDS, attendance adjustments and one-time payments.'}</p>
+                <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
                 {/* Earnings breakdown */}
                 <div className="rounded-xl border border-slate-200 bg-white p-5">
-                  <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  <h3 className="mb-3 text-base font-semibold text-slate-800">
                     {isNp ? 'आमदानी' : 'Earnings'}
                   </h3>
                   <div className="divide-y divide-slate-50">
@@ -363,7 +409,7 @@ export default function UserDetailPage() {
 
                 {/* Deductions breakdown */}
                 <div className="rounded-xl border border-slate-200 bg-white p-5">
-                  <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  <h3 className="mb-3 text-base font-semibold text-slate-800">
                     {isNp ? 'कटौती' : 'Deductions'}
                   </h3>
                   {empSsf === 0 && cit === 0 && advance === 0 && !s!.tdsEnabled ? (
@@ -379,9 +425,10 @@ export default function UserDetailPage() {
                   )}
                 </div>
 
+                </div>
                 {/* Other info */}
                 <div className="rounded-xl border border-slate-200 bg-white p-5">
-                  <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  <h3 className="mb-3 text-base font-semibold text-slate-800">
                     {isNp ? 'अन्य' : 'Other'}
                   </h3>
                   <div className="divide-y divide-slate-50">
@@ -394,7 +441,7 @@ export default function UserDetailPage() {
         )}
 
         {/* ── Bank details ── */}
-        {activeTab === 'bank' && (
+        {activeTab === 'bank' && canViewPayroll && (
           <div className="rounded-xl border border-slate-200 bg-white p-6">
             <div className="mb-5 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -406,7 +453,7 @@ export default function UserDetailPage() {
                   <p className="text-xs text-slate-500">{isNp ? 'तलब जम्मा गर्ने खाता' : 'Salary disbursement account'}</p>
                 </div>
               </div>
-              {!editingBank && (
+              {!editingBank && !loadingSettings && !settingsError && hasBankInfo && (
                 <button
                   onClick={() => { setBankForm({ ...bankDetails }); setEditingBank(true); setBankError('') }}
                   className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50">
@@ -426,6 +473,8 @@ export default function UserDetailPage() {
               <div className="flex justify-center py-8">
                 <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-200 border-t-slate-800" />
               </div>
+            ) : settingsError ? (
+              <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{settingsError} <button onClick={fetchPaySettings} className="font-semibold underline">{isNp ? 'फेरि प्रयास' : 'Retry'}</button></div>
             ) : editingBank ? (
               <div className="space-y-4">
                 {[
@@ -434,9 +483,9 @@ export default function UserDetailPage() {
                   { key: 'bankAccountNumber', label: isNp ? 'खाता नम्बर'       : 'Account number',      ph: 'Account number' },
                 ].map(({ key, label, ph }) => (
                   <div key={key} className="space-y-1.5">
-                    <label className="text-xs font-medium text-slate-600">{label}</label>
+                    <label htmlFor={key} className="text-sm font-medium text-slate-700">{label}</label>
                     <input
-                      type="text"
+                      type="text" id={key}
                       value={(bankForm as any)[key]}
                       onChange={(e) => setBankForm({ ...bankForm, [key]: e.target.value })}
                       placeholder={ph}
@@ -456,7 +505,7 @@ export default function UserDetailPage() {
                     <X className="h-3.5 w-3.5" />{isNp ? 'रद्द' : 'Cancel'}
                   </button>
                   <button onClick={saveBank} disabled={savingBank}
-                    className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50">
+                    className="flex items-center gap-1.5 rounded-lg ax-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
                     <Save className="h-3.5 w-3.5" />
                     {savingBank ? (isNp ? 'सेभ...' : 'Saving...') : isNp ? 'सेभ' : 'Save'}
                   </button>
@@ -474,7 +523,7 @@ export default function UserDetailPage() {
                 <p className="text-sm font-medium text-slate-500">{isNp ? 'बैंक विवरण थपिएको छैन' : 'No bank details added yet'}</p>
                 <p className="mt-1 text-xs text-slate-400">{isNp ? 'तलब जम्मा गर्न बैंक खाता थप्नुहोस्' : 'Add a bank account for salary disbursement'}</p>
                 <button onClick={() => { setBankForm({ bankName: '', bankAccountName: '', bankAccountNumber: '' }); setEditingBank(true) }}
-                  className="mt-4 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+                  className="mt-4 rounded-lg ax-primary px-4 py-2 text-sm font-medium text-white">
                   {isNp ? 'बैंक विवरण थप्नुहोस्' : 'Add bank details'}
                 </button>
               </div>
@@ -483,13 +532,9 @@ export default function UserDetailPage() {
         )}
 
         {/* ── Documents — plan-gated ── */}
-        {activeTab === 'documents' && (
-          <div className="rounded-xl border border-slate-200 bg-white p-6">
-            {features.documentUpload ? (
-              <DocumentManager userId={userId} language={language} />
-            ) : (
-              <UpgradeStrip featureKey="documentUpload" isNp={language === 'NEPALI'} />
-            )}
+        {activeTab === 'documents' && canViewDocuments && (
+          <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
+            <DocumentManager key={userId} userId={userId} language={language} readOnly={historicalReadOnly} />
           </div>
         )}
       </div>
@@ -501,28 +546,25 @@ export default function UserDetailPage() {
 
 function InfoItem({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
-    <div className="flex items-start gap-3 rounded-xl bg-slate-50/70 p-4">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400">{icon}</div>
-      <div>
-        <p className="text-xs font-medium text-slate-400">{label}</p>
-        <p className="mt-0.5 text-sm font-medium text-slate-800">{value}</p>
-      </div>
+    <div className="grid min-w-0 grid-cols-1 gap-1 py-3 sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] sm:items-center sm:gap-3">
+      <dt className="flex min-w-0 items-center gap-2 text-sm font-medium text-slate-600"><span aria-hidden="true" className="shrink-0 text-teal-700">{icon}</span>{label}</dt>
+      <dd className="min-w-0 break-words text-sm font-semibold text-slate-900 sm:text-right">{value}</dd>
     </div>
   )
 }
 
 function BankInfoItem({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-slate-50 p-4">
+    <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-3">
       <p className="text-xs font-medium text-slate-400">{label}</p>
-      <p className="mt-1 text-sm font-semibold text-slate-800">{value}</p>
+      <p className="mt-1 break-words text-sm font-semibold text-slate-800">{value}</p>
     </div>
   )
 }
 
 function SalaryRow({ label, value, bold, dim }: { label: string; value: string; bold?: boolean; dim?: boolean }) {
   return (
-    <div className={`flex items-center justify-between py-2 ${dim ? 'opacity-50' : ''}`}>
+    <div className={`flex items-center justify-between gap-3 py-2 ${dim ? 'opacity-50' : ''}`}>
       <span className={`text-sm ${bold ? 'font-semibold text-slate-900' : 'text-slate-600'}`}>{label}</span>
       <span className={`text-sm ${bold ? 'font-bold text-slate-900' : dim ? 'text-slate-400' : 'text-slate-700'}`}>{value}</span>
     </div>

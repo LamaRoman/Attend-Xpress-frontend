@@ -190,7 +190,7 @@ export default function DateRangePicker({
       {/* ── Trigger ── */}
       <button
         onClick={() => { setIsOpen(v => !v); if (!isOpen) setPhase('from') }}
-        className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200"
+        className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm transition-colors hover:bg-teal-50 focus:outline-none focus:ring-2 focus:ring-teal-600/30"
       >
         <Calendar className="h-4 w-4 shrink-0 text-slate-400" />
         <span className="font-medium text-slate-700">{fmtShort(from)}</span>
@@ -213,14 +213,14 @@ export default function DateRangePicker({
           <div className="mb-2 flex items-center justify-between">
             <button
               onClick={prevMonth}
-              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+              className="rounded-lg p-1.5 text-teal-600 transition-colors hover:bg-teal-50 hover:text-teal-800"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
             <span className="text-sm font-semibold text-slate-800">{monthLabel}</span>
             <button
               onClick={nextMonth}
-              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+              className="rounded-lg p-1.5 text-teal-600 transition-colors hover:bg-teal-50 hover:text-teal-800"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -251,20 +251,20 @@ export default function DateRangePicker({
 
               return (
                 <div key={day} className="relative flex h-9 items-center justify-center">
-                  {showLeft  && <div className="absolute left-0 top-1/2 h-8 w-1/2 -translate-y-1/2 bg-slate-100" />}
-                  {showRight && <div className="absolute right-0 top-1/2 h-8 w-1/2 -translate-y-1/2 bg-slate-100" />}
+                  {showLeft  && <div className="absolute left-0 top-1/2 h-8 w-1/2 -translate-y-1/2 bg-[#e3f2ee]" />}
+                  {showRight && <div className="absolute right-0 top-1/2 h-8 w-1/2 -translate-y-1/2 bg-[#e3f2ee]" />}
                   <button
                     onClick={() => handleDayClick(dStr)}
                     onMouseEnter={() => phase === 'to' && setHover(dStr)}
                     onMouseLeave={() => phase === 'to' && setHover(null)}
                     className={`relative z-10 flex h-8 w-8 items-center justify-center rounded-full text-sm transition-colors ${
                       s || e
-                        ? 'bg-slate-900 font-semibold text-white shadow-sm'
+                        ? 'bg-teal-800 font-semibold text-white shadow-sm'
                         : r
-                          ? 'text-slate-800 hover:bg-slate-200'
+                          ? 'text-teal-900 hover:bg-teal-100'
                           : isT
-                            ? 'font-semibold text-slate-900 ring-1 ring-slate-400 hover:bg-slate-100'
-                            : 'text-slate-600 hover:bg-slate-100'
+                            ? 'font-semibold text-teal-800 ring-1 ring-teal-600 hover:bg-teal-50'
+                            : 'text-slate-600 hover:bg-teal-50'
                     }`}
                   >
                     {isBs ? (isNp ? toNepaliDigits(day) : day) : day}
@@ -282,7 +282,7 @@ export default function DateRangePicker({
                 {from !== to && <> – {fmtShort(to)}</>}
               </span>
               {dayCount > 0 && (
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                <span className="rounded-full bg-[#e3f2ee] px-2.5 py-0.5 text-xs font-medium text-teal-800">
                   {isNp
                     ? toNepaliDigits(dayCount) + ' दिन'
                     : `${dayCount} ${dayCount === 1 ? 'day' : 'days'}`}
@@ -305,8 +305,8 @@ export default function DateRangePicker({
                   }}
                   className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                     active
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 text-slate-500 hover:border-slate-400 hover:bg-slate-50'
+                      ? 'border-teal-800 bg-teal-800 text-white'
+                      : 'border-slate-200 text-slate-600 hover:border-teal-500 hover:bg-teal-50'
                   }`}
                 >
                   {p.label}

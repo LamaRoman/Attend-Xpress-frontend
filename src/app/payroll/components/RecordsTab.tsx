@@ -22,6 +22,7 @@ interface AuditEntry {
 interface Props {
   language: Language
   userRole?: string
+  readOnly?: boolean
   featurePayrollWorkflow: boolean
   features: { ssf: boolean; tds: boolean }
   recYear: number
@@ -47,6 +48,7 @@ const ACTION_LABELS: Record<string, { label: string; color: string }> = {
 export default function RecordsTab({
   language,
   userRole,
+  readOnly=false,
   featurePayrollWorkflow,
   features,
   recYear,
@@ -85,9 +87,9 @@ export default function RecordsTab({
   const hasDraft = records.some((r) => r.status === 'DRAFT' || r.status === 'NEEDS_RECALCULATION')
 
   // Button visibility — mirrors backend ROLE_TRANSITIONS exactly
-  const showProcess = featurePayrollWorkflow && hasDraft && !hasPaid
-  const showApprove = featurePayrollWorkflow && !isAccountant && allProcessed
-  const showPaid = featurePayrollWorkflow && allApproved
+  const showProcess = !readOnly && featurePayrollWorkflow && hasDraft && !hasPaid
+  const showApprove = !readOnly && featurePayrollWorkflow && !isAccountant && allProcessed
+  const showPaid = !readOnly && featurePayrollWorkflow && allApproved
 
   const openAudit = async (record: PayrollRecord) => {
     setAuditRecord(record)
@@ -132,9 +134,9 @@ export default function RecordsTab({
     URL.revokeObjectURL(url)
   }
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-4">
       {/* Filter bar */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5">
+      <div className="rounded-xl border border-slate-200 bg-white p-4">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <h2 className="text-sm font-semibold text-slate-900">{t('payroll.records', lang)}</h2>
           <div className="flex flex-wrap items-center gap-3">
@@ -240,7 +242,7 @@ export default function RecordsTab({
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead>
+              <thead className="ax-table-heading">
                 <tr className="border-b border-slate-100 bg-slate-50/50">
                   {[
                     { label: t('payroll.employee', lang), align: 'left' },
@@ -255,7 +257,7 @@ export default function RecordsTab({
                   ].map((h, i) => (
                     <th
                       key={i}
-                      className={`px-4 py-3 text-xs font-medium uppercase tracking-wider text-slate-400 text-${h.align}`}
+                      className={`px-4 py-3 text-sm font-semibold text-slate-600 text-${h.align}`}
                     >
                       {h.label}
                     </th>
@@ -264,7 +266,9 @@ export default function RecordsTab({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {records.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-50/50">
+                  <tr key={r.id} className="ax-row cursor-pointer focus-within:bg-[#e3f2ee]" onClick={event => {
+                    if (!(event.target as HTMLElement).closest('button,a,input,select,textarea,[role="button"]')) onViewPayslip(r)
+                  }}>
                     <td className="px-4 py-3">
                       <div className="text-sm font-medium text-slate-900">
                         {r.user?.firstName} {r.user?.lastName}
@@ -353,7 +357,7 @@ export default function RecordsTab({
                       <div className="flex items-center justify-center gap-1">
                         <button
                           onClick={() => onViewPayslip(r)}
-                          title={isNp ? 'पेस्लिप हेर्नुहोस्' : 'View payslip'}
+                          title={isNp ? 'पेस्लिप हेर्नुहोस्' : 'View payslip'} aria-label={isNp ? 'पेस्लिप हेर्नुहोस्' : 'View payslip'}
                           className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
                         >
                           <Eye className="h-4 w-4" />
