@@ -1,4 +1,4 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001'
+const API_URL = process.env.NEXT_PUBLIC_SAME_ORIGIN_API === 'true' ? '' : (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001')
 
 /**
  * Upgrade endpoint to versioned path.

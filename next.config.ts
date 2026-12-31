@@ -1,6 +1,8 @@
 import type { NextConfig } from 'next'
 
 const isProd = process.env.NODE_ENV === 'production'
+const sameOriginApi = process.env.NEXT_PUBLIC_SAME_ORIGIN_API === 'true'
+const proxyTarget = sameOriginApi ? new URL(process.env.API_PROXY_TARGET || 'http://localhost:5001').origin : null
 
 const backendUrl = new URL(process.env.NEXT_PUBLIC_API_URL || (isProd ? 'https://api.zentaralabs.com' : 'http://localhost:5001')).origin
 
@@ -82,6 +84,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   turbopack: {
     root: __dirname,
+  },
+  async rewrites() {
+    return proxyTarget ? [{ source: '/api/:path*', destination: proxyTarget + '/api/:path*' }] : []
   },
   async headers() {
     return [
