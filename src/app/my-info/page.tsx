@@ -23,7 +23,7 @@ import {
   KeyRound,
 } from 'lucide-react'
 import PoweredBy from '@/components/PoweredBy'
-import { adToBS, toNepaliDigits, BS_MONTHS_NP } from '@/components/BSDatePicker'
+import { adToBS, BS_MONTHS_EN } from '@/components/BSDatePicker'
 
 type FeedbackMsg = { type: 'success' | 'error'; text: string }
 
@@ -47,7 +47,7 @@ function Feedback({ msg }: { msg: FeedbackMsg }) {
   )
 }
 export default function MyInfoPage() {
-  const { user, isLoading, language, calendarMode, refreshUser, features } = useAuth()
+  const { user, isLoading, language, calendarMode, refreshUser, features,historicalReadOnly } = useAuth()
   const router = useRouter()
   const isNp = language === 'NEPALI'
 
@@ -305,7 +305,7 @@ export default function MyInfoPage() {
               <ArrowLeft className="h-4 w-4" />
             </button>
             <div>
-              <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+              <h1 className="text-lg font-bold sm:text-2xl tracking-tight text-slate-900">
                 {isNp ? 'मेरो विवरण' : 'My info'}
               </h1>
               <p className="text-sm text-slate-500">
@@ -332,18 +332,18 @@ export default function MyInfoPage() {
           </div>
 
           <table className="w-full">
-            <thead>
+            <thead className="ax-table-heading">
               <tr className="border-b border-slate-100 bg-slate-50/50">
-                <th className="w-1/2 px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
+                <th className="w-1/2 px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
                   {isNp ? 'विवरण' : 'Field'}
                 </th>
-                <th className="w-1/2 px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
+                <th className="w-1/2 px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
                   {isNp ? 'मूल्य' : 'Value'}
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              <tr className="transition-colors hover:bg-slate-50/50">
+              <tr className="transition-colors hover:bg-[#e3f2ee]">
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-2 text-sm text-slate-500">
                     <BadgeCheck className="h-3.5 w-3.5 text-slate-400" />
@@ -354,7 +354,7 @@ export default function MyInfoPage() {
                   {user.employeeId || '—'}
                 </td>
               </tr>
-              <tr className="transition-colors hover:bg-slate-50/50">
+              <tr className="transition-colors hover:bg-[#e3f2ee]">
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-2 text-sm text-slate-500">
                     <BadgeCheck className="h-3.5 w-3.5 text-slate-400" />
@@ -365,7 +365,7 @@ export default function MyInfoPage() {
                   {(user as any).platformId || '—'}
                 </td>
               </tr>
-              <tr className="transition-colors hover:bg-slate-50/50">
+              <tr className="transition-colors hover:bg-[#e3f2ee]">
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-2 text-sm text-slate-500">
                     <User className="h-3.5 w-3.5 text-slate-400" />
@@ -381,7 +381,7 @@ export default function MyInfoPage() {
                   </span>
                 </td>
               </tr>
-              <tr className="transition-colors hover:bg-slate-50/50">
+              <tr className="transition-colors hover:bg-[#e3f2ee]">
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-2 text-sm text-slate-500">
                     <Building className="h-3.5 w-3.5 text-slate-400" />
@@ -392,7 +392,7 @@ export default function MyInfoPage() {
                   {user.organization?.name || '—'}
                 </td>
               </tr>
-              <tr className="transition-colors hover:bg-slate-50/50">
+              <tr className="transition-colors hover:bg-[#e3f2ee]">
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-2 text-sm text-slate-500">
                     <Calendar className="h-3.5 w-3.5 text-slate-400" />
@@ -404,7 +404,7 @@ export default function MyInfoPage() {
                     ? calendarMode === 'NEPALI'
                       ? (() => {
                           const bs = adToBS(new Date((user as any).createdAt))
-                          return `${toNepaliDigits(bs.day)} ${BS_MONTHS_NP[bs.month - 1]} ${toNepaliDigits(bs.year)}`
+                          return `${bs.day} ${BS_MONTHS_EN[bs.month - 1]} ${bs.year} B.S.`
                         })()
                       : new Date((user as any).createdAt).toLocaleDateString('en-IN', {
                           day: '2-digit',
@@ -422,7 +422,7 @@ export default function MyInfoPage() {
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/50 px-5 py-4">
             <Pencil className="h-3.5 w-3.5 text-slate-400" />
-            <h3 className="text-xs font-medium uppercase tracking-wider text-slate-400">
+            <h3 className="text-sm font-semibold text-slate-600">
               {isNp ? 'व्यक्तिगत विवरण सम्पादन' : 'Edit personal details'}
             </h3>
           </div>
@@ -520,7 +520,7 @@ export default function MyInfoPage() {
               <button
                 onClick={saveProfile}
                 disabled={saving || !hasProfileChanges}
-                className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex items-center gap-1.5 rounded-lg ax-primary px-4 py-2 text-xs font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Save className="h-3.5 w-3.5" />
                 {saving
@@ -549,8 +549,8 @@ export default function MyInfoPage() {
 
         {/* Document Manager Section — plan-gated */}
         {features.documentUpload && (
-          <div className="rounded-xl border border-slate-200 bg-white p-5">
-            <DocumentManager userId={user.id} language={language} />
+          <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <DocumentManager userId={user.id} language={language} readOnly={historicalReadOnly} />
           </div>
         )}
 
@@ -558,7 +558,7 @@ export default function MyInfoPage() {
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/50 px-5 py-4">
             <KeyRound className="h-3.5 w-3.5 text-slate-400" />
-            <h3 className="text-xs font-medium uppercase tracking-wider text-slate-400">
+            <h3 className="text-sm font-semibold text-slate-600">
               {isNp ? 'हाजिरी PIN परिवर्तन' : 'Change attendance PIN'}
             </h3>
           </div>
@@ -639,7 +639,7 @@ export default function MyInfoPage() {
                 pinForm.newPin.length !== 4 ||
                 pinForm.confirmPin.length !== 4
               }
-              className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex items-center gap-1.5 rounded-lg ax-primary px-4 py-2 text-xs font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-40"
             >
               <KeyRound className="h-3.5 w-3.5" />
               {pinSaving
@@ -670,7 +670,7 @@ export default function MyInfoPage() {
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/50 px-5 py-4">
             <Lock className="h-3.5 w-3.5 text-slate-400" />
-            <h3 className="text-xs font-medium uppercase tracking-wider text-slate-400">
+            <h3 className="text-sm font-semibold text-slate-600">
               {isNp ? 'पासवर्ड परिवर्तन' : 'Change password'}
             </h3>
           </div>
@@ -763,7 +763,7 @@ export default function MyInfoPage() {
                 !pwForm.newPassword ||
                 !pwForm.confirmPassword
               }
-              className="flex items-center gap-1.5 rounded-lg bg-slate-800 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex items-center gap-1.5 rounded-lg ax-primary px-4 py-2 text-xs font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Lock className="h-3.5 w-3.5" />
               {pwSaving

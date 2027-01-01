@@ -8,3 +8,101 @@ body {
     -apple-system,
     sans-serif;
 }
+
+/* Attend Xpress primary action color; status and secondary controls retain their own semantics. */
+@layer components {
+  .ax-primary {
+    background-color: #0f766e;
+    color: #fff;
+  }
+  .ax-primary:not(:disabled):hover {
+    background-color: #115e59;
+  }
+  .ax-primary:not(:disabled):active {
+    background-color: #134e4a;
+  }
+  .ax-primary:focus-visible {
+    outline: 2px solid #0f766e;
+    outline-offset: 3px;
+  }
+}
+
+@layer base {
+  body {
+    @apply bg-[#f4f7fa] text-slate-900;
+  }
+  :focus-visible {
+    outline: 2px solid #0f766e;
+    outline-offset: 2px;
+  }
+}
+
+/* School-inspired readable workspace controls and row interaction. Preserve print
+   typography, semantic status colours and native table behaviour. */
+@media screen {
+  tbody > tr {
+    transition: background-color 150ms ease;
+  }
+  tbody > tr:hover,
+  tbody > tr:focus-within {
+    background-color: #e3f2ee;
+  }
+  .ax-row {
+    transition: background-color 150ms ease;
+  }
+  .ax-row:hover,
+  .ax-row:focus-visible {
+    background-color: #e3f2ee;
+  }
+  .ax-row[aria-expanded='true'] {
+    background-color: #dbeee9;
+  }
+  .ax-row:focus-visible {
+    outline-offset: -2px;
+  }
+  table thead th {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  table tbody td {
+    font-size: 0.9375rem;
+  }
+  input:not([type='checkbox']):not([type='radio']):not([type='hidden']):not([type='range']):not(
+      [type='color']
+    ):not([type='file']),
+  select {
+    min-height: 2.625rem;
+    font-size: 0.9375rem;
+  }
+  textarea {
+    font-size: 0.9375rem;
+  }
+  input:focus,
+  select:focus,
+  textarea:focus {
+    border-color: #0f766e;
+  }
+  .ax-primary {
+    min-height: 2.625rem;
+  }
+  /* Older compact labels use arbitrary classes; keep them legible even on legacy screens. */
+  .text-\[9px\],
+  .text-\[10px\],
+  .text-\[11px\] {
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+  }
+}
+
+/* Explicit workspace table headers only; dashboard and print are unaffected. */
+@media screen {
+  .ax-table-heading,
+  .ax-table-heading > tr {
+    background-color: #d8ebe5;
+  }
+  .ax-table-heading th,
+  .ax-table-heading > div,
+  .ax-table-heading > span {
+    color: #244a44;
+  }
+}

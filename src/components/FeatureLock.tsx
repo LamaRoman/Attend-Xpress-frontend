@@ -12,6 +12,7 @@
 // All three deep-link the Upgrade CTA to the billing/plan page.
 
 import { useRouter } from 'next/navigation'
+import { useAuth } from '@/contexts/auth-context'
 import { Lock, ArrowUpRight } from 'lucide-react'
 import { featureMeta, UPGRADE_HREF } from '@/lib/feature-meta'
 
@@ -33,6 +34,7 @@ export function FeatureLockScreen({
   isNp?: boolean
 }) {
   const router = useRouter()
+  const { user } = useAuth()
   const meta = featureMeta(featureKey)
   const Icon = meta?.icon ?? Lock
 
@@ -58,10 +60,10 @@ export function FeatureLockScreen({
             : 'This feature isn’t included in your current plan.'}
         </p>
         <button
-          onClick={() => router.push(UPGRADE_HREF)}
-          className="mt-6 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+          onClick={() => router.push(user?.role === 'ORG_ADMIN' ? UPGRADE_HREF : user?.role === 'ORG_ACCOUNTANT' ? '/accountant' : user?.role === 'EMPLOYEE' ? '/employee' : '/admin')}
+          className="mt-6 inline-flex items-center gap-1.5 rounded-lg ax-primary px-4 py-2.5 text-sm font-medium text-white transition-colors"
         >
-          {isNp ? 'अपग्रेड विकल्पहरू हेर्नुहोस्' : 'See upgrade options'}
+          {isNp ? 'अपग्रेड विकल्पहरू हेर्नुहोस्' : user?.role === 'ORG_ADMIN' ? 'See upgrade options' : 'Back to dashboard'}
           <ArrowUpRight className="h-4 w-4" />
         </button>
       </div>
@@ -80,6 +82,7 @@ export function UpgradeStrip({
   className?: string
 }) {
   const router = useRouter()
+  const { user } = useAuth()
   return (
     <div
       className={`flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-3 ${className}`}
@@ -96,10 +99,10 @@ export function UpgradeStrip({
         </span>
       </div>
       <button
-        onClick={() => router.push(UPGRADE_HREF)}
+        onClick={() => router.push(user?.role === 'ORG_ADMIN' ? UPGRADE_HREF : user?.role === 'ORG_ACCOUNTANT' ? '/accountant' : user?.role === 'EMPLOYEE' ? '/employee' : '/admin')}
         className="shrink-0 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-100"
       >
-        {isNp ? 'अपग्रेड' : 'Upgrade'}
+        {isNp ? 'अपग्रेड' : user?.role === 'ORG_ADMIN' ? 'Upgrade' : 'Back to dashboard'}
       </button>
     </div>
   )
@@ -119,10 +122,11 @@ export function LockedButton({
   className?: string
 }) {
   const router = useRouter()
+  const { user } = useAuth()
   const text = label ?? labelOf(featureKey, isNp)
   return (
     <button
-      onClick={() => router.push(UPGRADE_HREF)}
+      onClick={() => router.push(user?.role === 'ORG_ADMIN' ? UPGRADE_HREF : user?.role === 'ORG_ACCOUNTANT' ? '/accountant' : user?.role === 'EMPLOYEE' ? '/employee' : '/admin')}
       title={
         isNp
           ? 'तपाईंको हालको प्लानमा उपलब्ध छैन — अपग्रेड गर्नुहोस्'

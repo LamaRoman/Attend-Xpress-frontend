@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server'
 const PROTECTED_ROUTES = [
   '/admin',
   '/employee',
+  '/accountant',
   '/users',
   '/settings',
   '/payroll',
@@ -12,9 +13,6 @@ const PROTECTED_ROUTES = [
   '/my-info',
   '/super-admin',
 ]
-
-// Routes only for unauthenticated users
-const AUTH_ROUTES = ['/login']
 
 // Public routes (no auth needed)
 const PUBLIC_ROUTES = ['/', '/checkin', '/scan', '/reset-password', '/c']
@@ -28,13 +26,6 @@ export function proxy(request: NextRequest) {
     (route) => pathname === route || pathname.startsWith(route + '/'),
   )
   if (isPublic) return NextResponse.next()
-
-  // If logged in and visiting login page, redirect to appropriate dashboard
-  if (token && AUTH_ROUTES.some((route) => pathname.startsWith(route))) {
-    // We can't read the JWT payload in proxy easily, so redirect to a generic route
-    // The auth-context will handle role-based routing
-    return NextResponse.redirect(new URL('/admin', request.url))
-  }
 
   // If not logged in and visiting protected route, redirect to login
   const isProtected = PROTECTED_ROUTES.some(

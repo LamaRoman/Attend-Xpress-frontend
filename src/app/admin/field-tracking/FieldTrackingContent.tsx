@@ -1243,7 +1243,7 @@ function FieldTrackingPageInner() {
                         <button
                           onClick={() => toggleFieldStaff(emp, true)}
                           disabled={assignLoading === emp.id}
-                          className="flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+                          className="flex items-center gap-1 rounded-lg ax-primary px-3 py-1.5 text-xs font-medium text-white transition-colors disabled:opacity-50"
                         >
                           {assignLoading === emp.id ? (
                             '…'
@@ -1284,7 +1284,7 @@ function FieldTrackingPageInner() {
               ) : (
                 <div className="overflow-y-auto rounded-xl border border-slate-200 bg-white">
                   <table className="w-full text-sm">
-                    <thead>
+                    <thead className="ax-table-heading">
                       <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
                         <th className="px-4 py-3">Employee</th>
                         <th className="px-4 py-3">Employee ID</th>
@@ -1298,7 +1298,7 @@ function FieldTrackingPageInner() {
                           (p) => p.membershipId === emp.membershipId,
                         )
                         return (
-                          <tr key={emp.id} className="hover:bg-slate-50">
+                          <tr key={emp.id} className="hover:bg-[#e3f2ee]">
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-2">
                                 <div

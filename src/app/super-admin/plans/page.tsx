@@ -1,4 +1,5 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/auth-context'
@@ -14,9 +15,19 @@ interface Plan {
   trialDaysMonthly: number
   gracePeriodDays: number
   annualDiscountPercent: number
+  annualFreeMonths?: number|null
   maxEmployees: number | null
+  isActive: boolean
   [key: string]: any
 }
+
+const PACKAGE_ORDER = ['BASIC', 'STANDARD', 'PRO']
+const PACKAGE_SUMMARY: Record<string, string[]> = {
+  BASIC: ['Static QR attendance', 'Corrections & audit', 'Daily, weekly & monthly reports', 'Working days & holidays'],
+  STANDARD: ['Everything in Basic', 'Rotating QR & leave', 'Full payroll & approval', 'Payslips and bank exports'],
+  PRO: ['Everything in Standard', 'Advanced shift rosters', 'Multiple branches', 'Employee documents'],
+}
+const isPackage = (tier: string) => PACKAGE_ORDER.includes(tier)
 
 const FEATURE_GROUPS = [
   {
@@ -31,7 +42,7 @@ const FEATURE_GROUPS = [
     features: [
       { key: 'featureLeave', label: 'Leave Management' },
       { key: 'featureFullPayroll', label: 'Basic Payroll (Settings, Generate, Records)' },
-      { key: 'featureReports', label: 'Basic Reports (Daily)' },
+      { key: 'featureReports', label: 'Attendance Reports (Daily, Weekly, Monthly)' },
     ],
   },
   {
@@ -51,11 +62,9 @@ const FEATURE_GROUPS = [
     ],
   },
   {
-    label: 'Locations & Tracking',
+    label: 'Locations',
     features: [
       { key: 'featureMultiBranch', label: 'Multi-Branch' },
-      { key: 'featureFieldTracking', label: 'Field Staff Tracking (Live)' },
-      { key: 'featureRouteReplay', label: 'Route Replay' },
     ],
   },
   {
@@ -83,7 +92,11 @@ const FEATURE_GROUPS = [
 export default function PlansPage() {
   const { user, isLoading } = useAuth()
   const router = useRouter()
-  const [plans, setPlans] = useState<Plan[]>([])
+  const [allPlans, setPlans] = useState<Plan[]>([])
+  const [showLegacy, setShowLegacy] = useState(false)
+  const [activating, setActivating] = useState('')
+  const plans = allPlans.filter(p => showLegacy || isPackage(p.tier))
+    .sort((a,b) => (PACKAGE_ORDER.indexOf(a.tier) + 1 || 4) - (PACKAGE_ORDER.indexOf(b.tier) + 1 || 4))
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState('')
   const [success, setSuccess] = useState('')
@@ -178,6 +191,17 @@ export default function PlansPage() {
     loadPlans()
   }
 
+  const activatePackage = async (tier: string) => {
+    if (!window.confirm('Activate this package for future subscriptions at its saved price? Existing subscriptions will not change.')) return
+    setActivating(tier)
+    try {
+      const res = await api.patch('/api/v1/super-admin/plans/' + tier + '/activate', {})
+      if (res.error) { showError(res.error.message); return }
+      showSuccess(tier + ' activated')
+      loadPlans()
+    } finally { setActivating('') }
+  }
+
   const saveMaxEmployees = async (tier: string) => {
     const raw = maxEmpInput[tier]
     const val = raw === '' ? null : Number(raw)
@@ -263,18 +287,17 @@ export default function PlansPage() {
   }
 
   const saveAnnualDiscount = async (tier: string) => {
-    const val = parseInt(discountInput[tier])
-    if (discountInput[tier] === '' || discountInput[tier] === undefined || isNaN(val) || val < 0 || val > 100) return
+    const val = Number(discountInput[tier])
+    const commercial = isPackage(tier)
+    if (discountInput[tier] === '' || discountInput[tier] === undefined || !Number.isInteger(val) || val < 0 || val > (commercial ? 11 : 100)) return
     setDiscountSaving(tier)
-    const res = await api.patch('/api/v1/super-admin/plans/' + tier + '/annual-discount', {
-      annualDiscountPercent: val,
-    })
+    const res = await api.patch('/api/v1/super-admin/plans/' + tier + (commercial ? '/annual-offer' : '/annual-discount'), commercial ? { freeMonths: val } : { annualDiscountPercent: val })
     setDiscountSaving('')
     if (res.error) {
       showError(res.error.message)
       return
     }
-    showSuccess(tier + ' annual discount updated to ' + val + '%')
+    showSuccess(tier + ' annual offer updated to ' + val + (commercial ? ' free months' : '%'))
     setDiscountInput((prev) => {
       const n = { ...prev }
       delete n[tier]
@@ -299,25 +322,8 @@ export default function PlansPage() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <div className="flex items-center gap-3 border-b border-slate-200 bg-white px-6 py-4">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600">
-          <Shield className="h-4 w-4 text-white" />
-        </div>
-        <div className="flex-1">
-          <h1 className="text-base font-bold text-slate-900">Plan Configuration</h1>
-          <p className="text-xs text-slate-500">
-            Feature flags, pricing, trial periods, and grace periods
-          </p>
-        </div>
-        <button
-          onClick={() => router.push('/super-admin')}
-          className="text-xs text-slate-500 hover:text-slate-700"
-        >
-          &larr; Back
-        </button>
-      </div>
-
-      <div className="mx-auto max-w-5xl space-y-4 px-4 py-6">
+      <div className="mx-auto max-w-7xl space-y-5 px-4 py-7 sm:px-6 lg:px-8">
+        <PageHeader eyebrow="Subscriptions & billing" title="Packages" description="Three simple packages. Manage monthly prices, trials and available features."/>
         {success && (
           <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
             <CheckCircle className="h-4 w-4 shrink-0" />
@@ -331,11 +337,37 @@ export default function PlansPage() {
           </div>
         )}
 
-        {/* Feature flags table — one column per plan */}
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        <div className="grid gap-4 sm:grid-cols-3">
+          {PACKAGE_ORDER.map(tier => {
+            const plan = allPlans.find(p => p.tier === tier)
+            return (
+              <section key={tier} className={'rounded-xl border bg-white p-6 ' + (tier === 'STANDARD' ? 'border-teal-400' : 'border-slate-200')}>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xl font-semibold text-slate-900">{tier[0] + tier.slice(1).toLowerCase()}</h2>
+                  {tier === 'STANDARD' && <span className="rounded-full bg-teal-50 px-2 py-1 text-[10px] text-teal-800">Recommended</span>}
+                </div>
+                <p className="mt-4 text-base font-semibold text-slate-800">
+                  {!plan ? 'Migration pending' : Number(plan.pricePerEmployee) > 0 ? 'Rs. ' + plan.pricePerEmployee + ' / employee / month' : 'Price pending'}
+                </p>
+                <ul className="mt-5 space-y-3 text-sm text-slate-600">
+                  {PACKAGE_SUMMARY[tier].map(item => <li key={item} className="flex gap-2"><CheckCircle className="h-4 w-4 shrink-0 text-emerald-500" />{item}</li>)}
+                </ul>
+                <p className={'mt-4 text-xs font-medium ' + (plan?.isActive ? 'text-emerald-700' : 'text-amber-700')}>{plan?.isActive ? 'Available' : 'Not available for new subscriptions'}</p>
+                {plan && !plan.isActive && <button disabled={Number(plan.pricePerEmployee) <= 0 || activating === tier} onClick={() => activatePackage(tier)} className="mt-3 rounded-lg ax-primary px-3 py-2 text-xs text-white disabled:opacity-40">{activating === tier ? 'Activating…' : 'Activate package'}</button>}
+              </section>
+            )
+          })}
+        </div>
+        <p className="text-xs text-slate-600">Packages have fixed features. Set customer-specific exceptions on the Subscriptions page.</p>
+        <details className="rounded-xl border bg-white px-5 py-3"><summary className="cursor-pointer text-sm font-medium text-slate-600">Legacy packages (existing organizations only)</summary><label className="mt-3 flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={showLegacy} onChange={e => setShowLegacy(e.target.checked)} /> Show legacy Free and Operations settings</label></details>
+
+        {/* Detailed feature comparison is optional; commercial presets are read-only. */}
+        <details className="rounded-xl border border-slate-200 bg-white">
+          <summary className="cursor-pointer px-5 py-4 text-sm font-medium text-slate-700">Detailed feature comparison</summary>
+        <div className="overflow-x-auto">
           <div className="min-w-[520px]">
             <div
-              className="grid border-b border-slate-200 bg-slate-50 px-5 py-3"
+              className="ax-table-heading grid border-b border-slate-200 bg-slate-50 px-5 py-3"
               style={{ gridTemplateColumns: gridTemplate }}
             >
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -345,7 +377,7 @@ export default function PlansPage() {
                 <div key={plan.tier} className="text-center">
                   <span className="text-xs font-semibold text-slate-900">{plan.displayName}</span>
                   <p className="text-[10px] text-slate-400">
-                    {plan.pricePerEmployee > 0 ? `Rs. ${plan.pricePerEmployee}/emp` : 'Free'}
+                    {Number(plan.pricePerEmployee) > 0 ? `Rs. ${plan.pricePerEmployee}/emp` : isPackage(plan.tier) ? 'Price pending' : 'Free'}
                   </p>
                 </div>
               ))}
@@ -360,7 +392,7 @@ export default function PlansPage() {
                 {group.features.map((f) => (
                   <div
                     key={f.key}
-                    className="grid items-center border-b border-slate-100 px-5 py-3 hover:bg-slate-50/50"
+                    className="ax-row grid items-center border-b border-slate-100 px-5 py-3"
                     style={{ gridTemplateColumns: gridTemplate }}
                   >
                     <span className="text-sm text-slate-700">{f.label}</span>
@@ -370,7 +402,7 @@ export default function PlansPage() {
                         changes[plan.tier] && typeof changes[plan.tier][f.key] === 'boolean'
                       return (
                         <div key={plan.tier} className="flex justify-center">
-                          <button onClick={() => toggle(plan.tier, f.key)}>
+                          <button disabled={isPackage(plan.tier)} title={isPackage(plan.tier) ? 'Fixed package feature' : 'Toggle legacy feature'} onClick={() => toggle(plan.tier, f.key)}>
                             {val ? (
                               <ToggleRight
                                 className={
@@ -397,7 +429,9 @@ export default function PlansPage() {
           </div>
         </div>
 
-        {/* Per-plan feature save buttons */}
+        </details>
+
+        {/* Legacy per-plan feature save buttons */}
         <div className="flex flex-wrap items-center justify-end gap-3">
           {plans.some((p) => hasChanges(p.tier)) ? (
             plans
@@ -407,7 +441,7 @@ export default function PlansPage() {
                   key={p.tier}
                   onClick={() => saveTier(p.tier)}
                   disabled={saving === p.tier}
-                  className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                  className="flex items-center gap-2 rounded-lg ax-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
                 >
                   <Save className="h-4 w-4" />
                   {saving === p.tier ? 'Saving...' : `Save ${p.displayName} Features`}
@@ -419,13 +453,12 @@ export default function PlansPage() {
         </div>
 
         {/* Price per employee */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Default Price Per Employee
+            Monthly Price Per Employee
           </p>
           <p className="mb-4 text-[11px] text-slate-400">
-            Applies to all orgs on this plan. Individual overrides are set from the Subscriptions
-            page.
+            List price changes apply to future commercial subscriptions. Current customers retain their agreed rate.
           </p>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {plans.map((plan) => (
@@ -448,7 +481,7 @@ export default function PlansPage() {
                   <button
                     onClick={() => savePrice(plan.tier)}
                     disabled={!priceInput[plan.tier] || priceSaving === plan.tier}
-                    className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40"
+                    className="rounded-lg ax-primary px-3 py-2 text-xs font-medium text-white disabled:opacity-40"
                   >
                     {priceSaving === plan.tier ? 'Saving...' : 'Save'}
                   </button>
@@ -458,8 +491,10 @@ export default function PlansPage() {
           </div>
         </div>
 
+        <details className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+          <summary className="cursor-pointer text-sm font-medium text-slate-700">Advanced billing settings</summary>
         {/* Employee cap per plan */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
             Employee Cap Per Plan
           </p>
@@ -488,7 +523,7 @@ export default function PlansPage() {
                   <button
                     onClick={() => saveMaxEmployees(plan.tier)}
                     disabled={maxEmpInput[plan.tier] === undefined || maxEmpSaving === plan.tier}
-                    className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40"
+                    className="rounded-lg ax-primary px-3 py-2 text-xs font-medium text-white disabled:opacity-40"
                   >
                     {maxEmpSaving === plan.tier ? 'Saving...' : 'Save'}
                   </button>
@@ -499,7 +534,7 @@ export default function PlansPage() {
         </div>
 
         {/* Default setup fee */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
             Default Setup Fee
           </p>
@@ -536,7 +571,7 @@ export default function PlansPage() {
                   <button
                     onClick={() => saveSetupFee(plan.tier)}
                     disabled={setupFeeInput[plan.tier] === undefined || setupFeeSaving === plan.tier}
-                    className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40"
+                    className="rounded-lg ax-primary px-3 py-2 text-xs font-medium text-white disabled:opacity-40"
                   >
                     {setupFeeSaving === plan.tier ? 'Saving...' : 'Save'}
                   </button>
@@ -547,7 +582,7 @@ export default function PlansPage() {
         </div>
 
         {/* Trial period */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
             Trial Period (Days)
           </p>
@@ -578,7 +613,7 @@ export default function PlansPage() {
                   <button
                     onClick={() => saveTrialDays(plan.tier)}
                     disabled={!trialInput[plan.tier] || trialSaving === plan.tier}
-                    className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40"
+                    className="rounded-lg ax-primary px-3 py-2 text-xs font-medium text-white disabled:opacity-40"
                   >
                     {trialSaving === plan.tier ? 'Saving...' : 'Save'}
                   </button>
@@ -589,7 +624,7 @@ export default function PlansPage() {
         </div>
 
         {/* Grace period */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
             Grace Period (Days)
           </p>
@@ -619,7 +654,7 @@ export default function PlansPage() {
                   <button
                     onClick={() => saveGracePeriod(plan.tier)}
                     disabled={!graceInput[plan.tier] || graceSaving === plan.tier}
-                    className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40"
+                    className="rounded-lg ax-primary px-3 py-2 text-xs font-medium text-white disabled:opacity-40"
                   >
                     {graceSaving === plan.tier ? 'Saving...' : 'Save'}
                   </button>
@@ -630,13 +665,12 @@ export default function PlansPage() {
         </div>
 
         {/* Annual discount */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Annual Billing Discount
+            Annual Billing Offer
           </p>
           <p className="mb-4 text-[11px] text-slate-400">
-            Percentage discount applied when an org is assigned the Annual billing cycle. 0 = no
-            discount.
+            Set exact free months for Basic, Standard and Pro. Existing negotiated terms are preserved. Legacy plans use percent discounts.
           </p>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {plans.map((plan) => (
@@ -644,16 +678,16 @@ export default function PlansPage() {
                 <label className="mb-1 block text-xs font-medium text-slate-500">
                   {plan.displayName}
                   <span className="ml-2 font-normal text-slate-400">
-                    Current: {plan.annualDiscountPercent ?? 0}%
+                    Current: {isPackage(plan.tier) && plan.annualFreeMonths != null ? plan.annualFreeMonths + ' free months' : (plan.annualDiscountPercent ?? 0) + '%'}
                   </span>
                 </label>
                 <div className="flex gap-2">
                   <input
                     type="number"
                     min="0"
-                    max="100"
+                    max={isPackage(plan.tier) ? 11 : 100}
                     step="1"
-                    placeholder={String(plan.annualDiscountPercent ?? 0)}
+                    placeholder={isPackage(plan.tier) ? 'Free months (0–11)' : String(plan.annualDiscountPercent ?? 0)}
                     value={discountInput[plan.tier] ?? ''}
                     onChange={(e) =>
                       setDiscountInput((p) => ({ ...p, [plan.tier]: e.target.value }))
@@ -663,7 +697,7 @@ export default function PlansPage() {
                   <button
                     onClick={() => saveAnnualDiscount(plan.tier)}
                     disabled={discountInput[plan.tier] === undefined || discountSaving === plan.tier}
-                    className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40"
+                    className="rounded-lg ax-primary px-3 py-2 text-xs font-medium text-white disabled:opacity-40"
                   >
                     {discountSaving === plan.tier ? 'Saving...' : 'Save'}
                   </button>
@@ -672,6 +706,7 @@ export default function PlansPage() {
             ))}
           </div>
         </div>
+        </details>
       </div>
     </div>
   )

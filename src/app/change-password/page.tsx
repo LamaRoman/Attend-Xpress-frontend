@@ -157,7 +157,7 @@ export default function ChangePasswordPage() {
           <button
             onClick={handleSubmit}
             disabled={!allValid || status === 'loading'}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-lg ax-primary py-2.5 text-sm font-medium text-white transition-colors disabled:opacity-50"
           >
             {status === 'loading' ? (
               <>

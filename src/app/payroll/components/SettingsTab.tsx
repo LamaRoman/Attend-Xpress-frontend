@@ -1,5 +1,7 @@
 'use client'
 
+import { useState } from 'react'
+
 import {
   Copy,
   Calculator,
@@ -71,27 +73,31 @@ export default function SettingsTab({
   onSetShowCopyDropdown,
   onAllowancesChanged,
 }: Props) {
+  const [employeeSearch, setEmployeeSearch] = useState('')
+  const visibleUsers = users.filter(u => [u.firstName, u.lastName, u.employeeId].join(' ').toLowerCase().includes(employeeSearch.trim().toLowerCase()))
   const setField = (key: keyof PaySettings, val: any) => onFormChange({ ...form, [key]: val })
 
   const numField = (key: keyof PaySettings, e: React.ChangeEvent<HTMLInputElement>) =>
     setField(key, e.target.value === '' ? 0 : Number(e.target.value))
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+    <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(240px,1fr)_minmax(0,2fr)]">
       {/* ── Employee list ── */}
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="border-b border-slate-100 px-4 py-3">
-          <h3 className="text-sm font-semibold text-slate-900">
-            {isNp ? 'कर्मचारीहरू' : 'Employees'}
+          <h3 className="text-base font-semibold text-slate-900">
+            {isNp ? 'कर्मचारीहरू' : 'Employees'} <span className="ml-1 text-sm text-slate-500">({users.length})</span>
           </h3>
+          <input aria-label={isNp ? 'कर्मचारी खोज्नुहोस्' : 'Search employees'} value={employeeSearch} onChange={e => setEmployeeSearch(e.target.value)} placeholder={isNp ? 'नाम वा आईडी' : 'Search name or ID'} className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"/>
         </div>
         <div className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">
-          {users.map((u: any) => (
+          {visibleUsers.map((u: any) => (
             <button
               key={u.id}
               onClick={() => onSelectUser(u.id)}
-              className={`w-full p-4 text-left transition-colors hover:bg-slate-50 ${
-                selectedUser === u.id ? 'border-l-2 border-slate-900 bg-slate-100' : ''
+              aria-pressed={selectedUser === u.id}
+              className={`ax-row w-full border-l-2 px-3 py-2.5 text-left ${
+                selectedUser === u.id ? 'border-teal-700 bg-[#dbeee9]' : 'border-transparent'
               }`}
             >
               <div className="text-sm font-medium text-slate-900">
@@ -105,16 +111,16 @@ export default function SettingsTab({
               )}
             </button>
           ))}
-          {users.length === 0 && (
+          {visibleUsers.length === 0 && (
             <div className="p-8 text-center text-sm text-slate-400">
-              {isNp ? 'कुनै कर्मचारी छैन' : 'No employees'}
+              {isNp ? 'कुनै कर्मचारी भेटिएन' : 'No matching employees'}
             </div>
           )}
         </div>
       </div>
 
       {/* ── Settings form ── */}
-      <div className="space-y-4 lg:col-span-2">
+      <div className="min-w-0 space-y-4">
         {selectedUser ? (
           <>
             {/* Copy from another employee */}
@@ -194,7 +200,7 @@ export default function SettingsTab({
                   <div className="rounded-lg bg-white/70 p-2">
                     <div className="text-[10px] uppercase text-slate-500">TDS</div>
                     <div className="text-sm font-bold text-rose-600">
-                      Rs. {fmt(liveCalculation.tds)}
+                      {Number.isFinite(liveCalculation.tds) ? 'Rs. ' + fmt(liveCalculation.tds) : 'Unavailable'}
                     </div>
                   </div>
                 )}
@@ -203,7 +209,7 @@ export default function SettingsTab({
                     {isNp ? 'खुद तलब' : 'Net'}
                   </div>
                   <div className="text-base font-bold text-emerald-700">
-                    Rs. {fmt(liveCalculation.net)}
+                    {Number.isFinite(liveCalculation.net) ? 'Rs. ' + fmt(liveCalculation.net) : 'Unavailable'}
                   </div>
                 </div>
               </div>
@@ -217,6 +223,7 @@ export default function SettingsTab({
               </div>
             </div>
 
+            {orgStatutory.tds && form.tdsEnabled && !tdsSlabs && <p role="status" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Verified tax rates are unavailable. The tax and net-pay estimate will appear after rates load.</p>}
             {/* TDS slabs (collapsible) */}
             {tdsSlabs && orgStatutory.tds && (
               <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -281,7 +288,7 @@ export default function SettingsTab({
             )}
 
             {/* ── Salary details ── */}
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
               <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-900">
                 <Banknote className="h-4 w-4 text-slate-600" />
                 {isNp ? 'तलब विवरण' : 'Salary details'}
@@ -329,7 +336,7 @@ export default function SettingsTab({
                 with hint" state — the org admin should not see options they
                 cannot control. */}
             {(orgStatutory.ssf || orgStatutory.cit || orgStatutory.tds) && (
-              <div className="rounded-xl border border-slate-200 bg-white p-5">
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
                 <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-900">
                   <Shield className="h-4 w-4 text-slate-600" />
                   {isNp ? 'वैधानिक कटौती' : 'Statutory deductions'}
@@ -420,7 +427,7 @@ export default function SettingsTab({
             )}
 
             {/* ── Advance / loan ── */}
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
               <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-900">
                 <Briefcase className="h-4 w-4 text-slate-600" />
                 {isNp ? 'पेशगी / ऋण कटौती' : 'Advance / loan deduction'}
@@ -452,7 +459,7 @@ export default function SettingsTab({
             </div>
 
             {/* ── Bank details ── */}
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
               <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-900">
                 <Building className="h-4 w-4 text-slate-600" />
                 {isNp ? 'बैंक विवरण' : 'Bank details'}
@@ -483,7 +490,7 @@ export default function SettingsTab({
               <button
                 onClick={onSave}
                 disabled={saving || !hasUnsavedChanges}
-                className="flex-1 rounded-lg bg-slate-900 py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex-1 rounded-lg ax-primary py-2.5 text-sm font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving
                   ? isNp

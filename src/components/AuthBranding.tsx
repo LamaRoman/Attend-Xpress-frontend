@@ -1,4 +1,5 @@
 'use client'
+import BrandWordmark from '@/components/BrandWordmark'
 
 import { QrCode, Check, TrendingUp } from 'lucide-react'
 
@@ -12,16 +13,16 @@ interface AuthBrandingProps {
  * Left-hand brand panel for the auth pages (login / signup).
  * A dark, on-brand showcase: drifting gradient blobs + a dot grid, with
  * floating frosted-glass cards that mock the real product (attendance,
- * QR check-in, payroll). Fully self-contained — no images, no network.
+ * QR clock-in, payroll). Fully self-contained — no images, no network.
  * Hidden below lg; respects prefers-reduced-motion.
  */
 export default function AuthBranding({ isNp = false, title, subtitle }: AuthBrandingProps) {
   return (
-    <div className="relative hidden overflow-hidden bg-slate-950 lg:flex lg:w-1/2 lg:flex-col">
+    <div className="relative hidden overflow-hidden bg-[#103f45] lg:flex lg:w-1/2 lg:flex-col">
       {/* Drifting colour blobs */}
       <div
         aria-hidden
-        className="ab-blob pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-indigo-500/25 blur-3xl"
+        className="ab-blob pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-teal-500/25 blur-3xl"
         style={{ animation: 'ab-driftA 18s ease-in-out infinite' }}
       />
       <div
@@ -31,7 +32,7 @@ export default function AuthBranding({ isNp = false, title, subtitle }: AuthBran
       />
       <div
         aria-hidden
-        className="ab-blob pointer-events-none absolute right-10 top-1/3 h-64 w-64 rounded-full bg-fuchsia-500/10 blur-3xl"
+        className="ab-blob pointer-events-none absolute right-10 top-1/3 h-64 w-64 rounded-full bg-teal-400/10 blur-3xl"
         style={{ animation: 'ab-driftA 26s ease-in-out infinite' }}
       />
 
@@ -51,10 +52,7 @@ export default function AuthBranding({ isNp = false, title, subtitle }: AuthBran
       <div className="relative z-10 flex h-full flex-col justify-between p-12">
         {/* Logo */}
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white shadow-md">
-            <span className="text-sm font-bold text-slate-950">AX</span>
-          </div>
-          <span className="text-xl font-bold tracking-tight text-white">Attend Xpress</span>
+          <BrandWordmark dark className="text-3xl" />
         </div>
 
         {/* Headline + product showcase */}
@@ -76,7 +74,7 @@ export default function AuthBranding({ isNp = false, title, subtitle }: AuthBran
                     style={{ animation: 'ab-pulse 2.4s ease-in-out infinite' }}
                   />
                   <span className="text-xs font-medium text-slate-300">
-                    {isNp ? 'आज उपस्थित' : 'Present today'}
+                    {isNp ? 'आज उपस्थित' : 'Present today · demo'}
                   </span>
                 </div>
                 <span className="text-[10px] font-medium uppercase tracking-wider text-emerald-400">
@@ -103,7 +101,7 @@ export default function AuthBranding({ isNp = false, title, subtitle }: AuthBran
               </div>
             </div>
 
-            {/* QR check-in chip */}
+            {/* QR clock-in chip */}
             <div
               className="absolute right-0 top-28 w-72 rounded-2xl border border-white/10 bg-white/[0.06] p-5 shadow-2xl backdrop-blur-md"
               style={{ animation: 'ab-floatB 8s ease-in-out infinite' }}
@@ -115,7 +113,7 @@ export default function AuthBranding({ isNp = false, title, subtitle }: AuthBran
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-base font-semibold text-white">Ramesh K.</p>
                   <p className="text-sm text-slate-400">
-                    {isNp ? 'हाजिर भयो · ९:०२' : 'Checked in · 9:02 AM'}
+                    {isNp ? 'हाजिर भयो · ९:०२' : 'Clocked in · 9:02 AM'}
                   </p>
                 </div>
                 <div className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-400/20">
@@ -132,7 +130,7 @@ export default function AuthBranding({ isNp = false, title, subtitle }: AuthBran
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs text-slate-400">
-                    {isNp ? 'यस महिनाको तलब' : 'Payroll · this month'}
+                    {isNp ? 'यस महिनाको तलब' : 'Payroll · demo'}
                   </p>
                   <p className="mt-0.5 text-xl font-bold text-white">Rs. 4,80,000</p>
                 </div>

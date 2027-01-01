@@ -266,7 +266,7 @@ export default function DocumentManager({
         {!readOnly && !showUploadForm && !noTypes && (
           <button
             onClick={() => setShowUploadForm(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-lg ax-primary px-3 py-1.5 text-xs font-medium text-white transition-colors"
           >
             <Upload className="h-3.5 w-3.5" />
             {t('documents.upload', lang)}
@@ -389,7 +389,7 @@ export default function DocumentManager({
           <button
             onClick={handleUpload}
             disabled={!selectedFile || !selectedTypeId || uploading}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg ax-primary px-4 py-2 text-xs font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50"
           >
             {uploading ? (
               <>

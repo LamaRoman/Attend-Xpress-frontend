@@ -12,7 +12,6 @@ import {
   User,
   Loader2,
   ArrowLeft,
-  Globe,
   Lock,
   MapPin,
 } from 'lucide-react'
@@ -32,7 +31,6 @@ function ScanPageContent() {
 
   const [employeeId, setEmployeeId] = useState('')
   const [pin, setPin] = useState('')
-  const [lang, setLang] = useState<'NEPALI' | 'ENGLISH'>('ENGLISH')
   const [step, setStep] = useState<'input' | 'locating' | 'processing' | 'success' | 'error'>(
     'input',
   )
@@ -63,7 +61,7 @@ function ScanPageContent() {
       .catch(() => {/* silently ignore — geofence stays false */})
   }, [token])
 
-  const isNp = lang === 'NEPALI'
+  const isNp = false
   const isValidQR = !!token
 
   const handleSubmit = async () => {
@@ -212,16 +210,6 @@ function ScanPageContent() {
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
-      {/* Language toggle */}
-      <div className="absolute right-4 top-4 z-10">
-        <button
-          onClick={() => setLang(isNp ? 'ENGLISH' : 'NEPALI')}
-          className="flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white/80 px-3 py-1.5 text-xs font-medium text-gray-600 transition-all hover:bg-white hover:shadow-md"
-        >
-          <Globe className="h-3.5 w-3.5" />
-          {isNp ? 'EN' : 'ने'}
-        </button>
-      </div>
 
       <div className="flex flex-1 items-center justify-center p-4">
         <div className="w-full max-w-sm">
@@ -295,7 +283,7 @@ function ScanPageContent() {
                 <button
                   onClick={handleSubmit}
                   disabled={submitting || !employeeId.trim() || pin.length !== 4}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 py-3.5 text-lg font-semibold text-white shadow-sm transition-all hover:bg-slate-800 hover:shadow active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl ax-primary py-3.5 text-lg font-semibold text-white shadow-sm transition-all hover:shadow active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Clock className="h-5 w-5" />
                   {isNp ? 'उपस्थिति जनाउनुहोस्' : 'Record Attendance'}
@@ -431,12 +419,12 @@ function ScanPageContent() {
               </h2>
               <p className="mb-6 text-gray-600">
                 {errorCode
-                  ? t(`scan.error.${errorCode}`, lang)
+                  ? t(`scan.error.${errorCode}`, 'ENGLISH')
                   : errorMsg || (isNp ? 'त्रुटि भयो' : 'Something went wrong')}
               </p>
               <button
                 onClick={handleReset}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 py-3 font-semibold text-white transition-all hover:bg-slate-800"
+                className="flex w-full items-center justify-center gap-2 rounded-xl ax-primary py-3 font-semibold text-white transition-all"
               >
                 <ArrowLeft className="h-5 w-5" />
                 {isNp ? 'पुन: प्रयास गर्नुहोस्' : 'Try Again'}

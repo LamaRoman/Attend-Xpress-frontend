@@ -30,22 +30,14 @@ import RequestLeaveModal from './components/RequestLeaveModal'
 
 // ── Stat card ─────────────────────────────────────────────────────────────────
 const StatCard = ({ title, value, icon: Icon, color, subtitle }: any) => (
-  <div className="rounded-xl border border-slate-200 bg-white p-5 transition-all hover:border-slate-300">
-    <div className="mb-4 flex items-start justify-between">
-      <div className={`rounded-lg p-2.5 bg-${color.split('-')[1]}-50`}>
-        <Icon className={`h-5 w-5 ${color}`} />
-      </div>
-    </div>
-    <div>
-      <div className="mb-1 text-2xl font-semibold tracking-tight text-slate-900">{value}</div>
-      <div className="text-xs font-medium text-slate-500">{title}</div>
-      {subtitle && <div className="mt-1 text-[11px] text-slate-400">{subtitle}</div>}
-    </div>
+  <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3">
+    <div className="shrink-0 rounded-lg bg-slate-50 p-2"><Icon className={`h-5 w-5 ${color}`}/></div>
+    <div className="min-w-0"><p className="text-sm font-semibold leading-5 text-slate-600">{title}</p><p className="text-2xl font-semibold leading-8 tabular-nums text-slate-900">{value}</p>{subtitle&&<p className="text-xs text-slate-500">{subtitle}</p>}</div>
   </div>
 )
 
 export default function LeavePage() {
-  const { user, isLoading, logout, isAnyAdmin, isAccountant, calendarMode, language } =
+  const { user, isLoading, logout, isAnyAdmin, isAccountant, calendarMode, language,historicalReadOnly } =
     useAuth()
   const router = useRouter()
   const isNepali = language === 'NEPALI'
@@ -277,7 +269,7 @@ export default function LeavePage() {
       {!isStaff && (
         <header className="sticky top-0 z-40 border-b border-slate-200 bg-white">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="flex h-16 items-center justify-between">
+            <div className="flex min-h-16 flex-wrap items-center justify-between gap-2 py-2">
               <div className="flex items-center gap-4">
                 <button
                   onClick={() => router.push('/employee')}
@@ -290,7 +282,7 @@ export default function LeavePage() {
                     <CalendarDays className="h-4 w-4 text-white" />
                   </div>
                   <div>
-                    <h1 className="text-sm font-semibold text-slate-900">
+                    <h1 className="text-lg font-bold text-slate-900 sm:text-2xl">
                       {isNepali ? 'बिदा व्यवस्थापन' : 'Leave management'}
                     </h1>
                     <p className="text-xs text-slate-500">
@@ -299,9 +291,9 @@ export default function LeavePage() {
                   </div>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2">
                 {lastRefreshed && (
-                  <span className="text-xs text-slate-400">
+                  <span className="hidden text-xs text-slate-500 sm:inline">
                     {lastRefreshed.toLocaleTimeString([], {
                       hour: '2-digit',
                       minute: '2-digit',
@@ -318,8 +310,9 @@ export default function LeavePage() {
                   {isNepali ? 'रिफ्रेश' : 'Refresh'}
                 </button>
                 <button
+                  disabled={historicalReadOnly}
                   onClick={() => setShowModal(true)}
-                  className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800"
+                  className="flex items-center gap-1.5 rounded-lg ax-primary px-4 py-2 text-xs font-medium text-white transition-colors"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   {isNepali ? 'बिदा माग्नुहोस्' : 'Request leave'}
@@ -336,12 +329,12 @@ export default function LeavePage() {
         </header>
       )}
 
-      <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+      <div className={isStaff ? "w-full min-w-0 flex-1" : "mx-auto w-full max-w-7xl flex-1 px-4 py-4 sm:px-6"}>
         {/* ── Admin/accountant page title ── */}
         {isStaff && (
           <div className="mb-6 flex items-center justify-between">
             <div>
-              <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+              <h1 className="text-3xl font-bold tracking-tight text-slate-900">
                 {isNepali ? 'बिदा व्यवस्थापन' : 'Leave management'}
               </h1>
               <p className="mt-1 text-sm text-slate-500">
@@ -390,7 +383,7 @@ export default function LeavePage() {
         )}
 
         {/* ── Stats ── */}
-        <div className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-4">
+        <div className={`mb-4 grid grid-cols-2 gap-3 ${isStaff ? 'md:grid-cols-3' : 'md:grid-cols-4'}`}>
           <StatCard
             title={isNepali ? 'विचाराधीन' : 'Pending'}
             value={pendingCount}
@@ -430,7 +423,7 @@ export default function LeavePage() {
                   onClick={() => setActiveTab('all')}
                   className={`rounded-md px-4 py-1.5 text-xs font-medium transition-colors ${
                     activeTab === 'all'
-                      ? 'bg-slate-900 text-white'
+                      ? 'bg-teal-800 text-white'
                       : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                   }`}
                 >
@@ -487,6 +480,7 @@ export default function LeavePage() {
           leaves={displayLeaves}
           activeTab={activeTab}
           isAdmin={!!isAnyAdmin}
+          readOnly={historicalReadOnly}
           isStaff={isStaff}
           isNepali={isNepali}
           isNepaliCalendar={isNepaliCalendar}

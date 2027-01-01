@@ -95,7 +95,7 @@ export default function InactiveEmployeesPage() {
           <ArrowLeft className="h-4 w-4" />
         </button>
         <div>
-          <h1 className="text-lg font-semibold text-slate-900">
+          <h1 className="text-2xl font-bold text-slate-900">
             {isNp ? 'निष्क्रिय कर्मचारीहरू' : 'Inactive Employees'}
           </h1>
           <p className="text-xs text-slate-500">

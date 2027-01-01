@@ -1,9 +1,10 @@
 'use client'
+import BrandWordmark from '@/components/BrandWordmark'
 
 import { useState } from 'react'
 import Link from 'next/link'
 import {
-  Mail, Lock, Building2, Globe, AlertCircle, Eye, EyeOff,
+  Mail, Lock, Building2, AlertCircle, Eye, EyeOff,
   ArrowRight, CheckCircle, MailCheck,
 } from 'lucide-react'
 
@@ -20,8 +21,7 @@ export default function SignupPage() {
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [sentTo, setSentTo] = useState('')
-  const [lang, setLang] = useState<'NEPALI' | 'ENGLISH'>('ENGLISH')
-  const isNp = lang === 'NEPALI'
+  const isNp = false
 
   // Password rule hints (mirror backend signupSchema)
   const pwRules = [
@@ -95,9 +95,9 @@ export default function SignupPage() {
       />
 
       {/* Right panel */}
-      <div className="relative flex flex-1 flex-col overflow-hidden bg-slate-950">
-        <div aria-hidden className="pointer-events-none absolute -right-20 -top-20 h-96 w-96 rounded-full bg-indigo-500/25 blur-3xl" />
-        <div aria-hidden className="pointer-events-none absolute -bottom-28 -left-16 h-[28rem] w-[28rem] rounded-full bg-emerald-500/20 blur-3xl" />
+      <div className="relative flex flex-1 flex-col overflow-hidden bg-[#f4f7fa]">
+        <div aria-hidden className="pointer-events-none absolute -right-20 -top-20 h-96 w-96 rounded-full bg-teal-500/5 blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-28 -left-16 h-[28rem] w-[28rem] rounded-full bg-emerald-500/5 blur-3xl" />
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0"
@@ -111,18 +111,8 @@ export default function SignupPage() {
         {/* Top bar */}
         <div className="relative z-10 flex items-center justify-between p-6 lg:px-12">
           <div className="flex items-center gap-2 lg:hidden">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white">
-              <span className="text-xs font-bold text-slate-950">AX</span>
-            </div>
-            <span className="text-sm font-semibold text-white">Attend Xpress</span>
+            <BrandWordmark />
           </div>
-          <button
-            onClick={() => setLang(isNp ? 'ENGLISH' : 'NEPALI')}
-            className="ml-auto flex items-center gap-1.5 rounded-lg border border-white/20 px-3 py-1.5 text-sm text-white/70 transition-colors hover:border-white/40 hover:text-white"
-          >
-            <Globe className="h-3.5 w-3.5" />
-            {isNp ? 'English' : 'नेपाली'}
-          </button>
         </div>
 
         <div className="relative z-10 flex flex-1 items-center justify-center overflow-y-auto px-4 pt-8 pb-32 lg:px-8">
@@ -147,7 +137,7 @@ export default function SignupPage() {
                 </p>
                 <Link
                   href="/login"
-                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 py-3 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+                  className="flex w-full items-center justify-center gap-2 rounded-lg ax-primary py-3 text-sm font-medium text-white transition-colors"
                 >
                   {isNp ? 'लगइनमा जानुहोस्' : 'Go to sign in'}
                 </Link>
@@ -227,7 +217,7 @@ export default function SignupPage() {
 
                   <button
                     type="submit" disabled={isLoading}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 py-3 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                    className="flex w-full items-center justify-center gap-2 rounded-lg ax-primary py-3 text-sm font-medium text-white transition-colors disabled:opacity-50"
                   >
                     {isLoading ? (
                       <>

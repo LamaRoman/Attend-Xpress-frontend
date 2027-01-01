@@ -1,8 +1,10 @@
 import type { NextConfig } from 'next'
 
 const isProd = process.env.NODE_ENV === 'production'
+const sameOriginApi = process.env.NEXT_PUBLIC_SAME_ORIGIN_API === 'true'
+const proxyTarget = sameOriginApi ? new URL(process.env.API_PROXY_TARGET || 'http://localhost:5001').origin : null
 
-const backendUrl = isProd ? 'https://api.zentaralabs.com' : 'http://localhost:5001'
+const backendUrl = new URL(process.env.NEXT_PUBLIC_API_URL || (isProd ? 'https://api.zentaralabs.com' : 'http://localhost:5001')).origin
 
 // OSRM map-matching endpoint for the admin route-replay view. Defaults
 // to the public demo so local dev works without configuration; production
@@ -82,6 +84,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   turbopack: {
     root: __dirname,
+  },
+  async rewrites() {
+    return proxyTarget ? [{ source: '/api/:path*', destination: proxyTarget + '/api/:path*' }] : []
   },
   async headers() {
     return [

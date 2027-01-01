@@ -74,12 +74,7 @@ export const RETIREMENT_DEDUCTION_ANNUAL_CAP = 500_000
  *
  * Slab limits/rates come from `tdsConfig` (fetched from
  * /api/v1/payroll/tds-slabs — the same merged config the backend uses
- * for generation). The hardcoded FY 2081/82 constants below are a
- * last-resort fallback for when the fetch failed:
- *   Single:  Rs. 5,00,000 @ 1%  |  Married: Rs. 6,00,000 @ 1%
- *     → WAIVED (0%) for SSF contributors per Section 21(4) of Financial Act
- *   Next Rs. 2,00,000 @ 10% | Next Rs. 3,00,000 @ 20%
- *   Next Rs. 10,00,000 @ 30% | Next Rs. 30,00,000 @ 36% | Remainder @ 39%
+ * for generation). If verified tax configuration is unavailable, the preview is unavailable.
  *
  * Returns the monthly TDS instalment (annual tax / 12).
  * This is a client-side estimate only; the backend is authoritative for
@@ -94,6 +89,7 @@ export function calculateTDS(
   tdsConfig?: TDSConfig | null,
   monthlyEmployerSsf: number = 0,
 ): number {
+  if (!tdsConfig) return Number.NaN
   const annualAssessable = annualGross + monthlyEmployerSsf * 12
   const annualContributions = (monthlySsf + monthlyEmployerSsf + monthlyCit) * 12
   const annualDeductible = Math.min(
@@ -105,23 +101,17 @@ export function calculateTDS(
   if (taxableIncome <= 0) return 0
 
   const firstSlabLimit = isMarried
-    ? (tdsConfig?.marriedFirstSlab ?? 600_000)
-    : (tdsConfig?.unmarriedFirstSlab ?? 500_000)
+    ? tdsConfig.marriedFirstSlab
+    : tdsConfig.unmarriedFirstSlab
 
   // SSF contributors are exempt from 1% Social Security Tax
   // per Section 21(4) of Nepal's Financial Act (ssf.gov.np)
-  const firstSlabRate = ssfEnabled ? 0 : (tdsConfig?.firstSlabRate ?? 1) / 100
+  const firstSlabRate = ssfEnabled ? 0 : tdsConfig.firstSlabRate / 100
 
-  const restSlabs = tdsConfig?.slabs?.map((s) => ({
+  const restSlabs = tdsConfig.slabs.map((s) => ({
     limit: s.limit === 0 ? Infinity : s.limit,
     rate: s.rate / 100,
-  })) ?? [
-    { limit: 200_000, rate: 0.1 },
-    { limit: 300_000, rate: 0.2 },
-    { limit: 1_000_000, rate: 0.3 },
-    { limit: 3_000_000, rate: 0.36 },
-    { limit: Infinity, rate: 0.39 },
-  ]
+  }))
 
   const slabs = [{ limit: firstSlabLimit, rate: firstSlabRate }, ...restSlabs]
 
@@ -140,10 +130,10 @@ export function calculateTDS(
 
 /** Format a number as currency with two decimal places. */
 export function fmt(n: number): string {
-  return n.toLocaleString(undefined, {
+  return Number.isFinite(n) ? n.toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  })
+  }) : '—'
 }
 
 /** Build a PaySettings object from a raw API record (fills missing fields with defaults).

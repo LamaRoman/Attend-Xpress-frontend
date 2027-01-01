@@ -543,11 +543,11 @@ export default function RosterPage() {
 
   return (
     <AdminLayout>
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-4">
         {/* Header */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="flex items-center gap-2 text-xl font-semibold text-slate-900">
+            <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900">
               <Table2 className="h-5 w-5 text-slate-500" />
               {isNp ? 'रोस्टर तालिका' : 'Roster Schedules'}
             </h1>
@@ -567,7 +567,7 @@ export default function RosterPage() {
             </button>
             <button
               onClick={openCreate}
-              className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800"
+              className="flex items-center gap-1.5 rounded-lg ax-primary px-4 py-2 text-sm font-medium text-white transition-colors"
             >
               <Plus className="h-4 w-4" />
               {isNp ? 'नयाँ तालिका' : 'New Schedule'}
@@ -613,7 +613,7 @@ export default function RosterPage() {
               }}
               className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                 filterScope === s
-                  ? 'bg-slate-900 text-white'
+                  ? 'bg-teal-800 text-white'
                   : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
               }`}
             >
@@ -682,7 +682,7 @@ export default function RosterPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-100 bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500">
+                <thead className="ax-table-heading border-b border-slate-100 bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500">
                   <tr>
                     <th className="px-4 py-3">{isNp ? 'दायरा' : 'Scope'}</th>
                     <th className="px-4 py-3">{isNp ? 'प्रकार' : 'Cycle'}</th>
@@ -696,7 +696,7 @@ export default function RosterPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {schedules.map((s) => (
-                    <tr key={s.id} className="hover:bg-slate-50">
+                    <tr key={s.id} className="hover:bg-[#e3f2ee]">
                       <td className="px-4 py-3">
                         <ScopeTag schedule={s} isNp={isNp} />
                       </td>
@@ -897,7 +897,7 @@ export default function RosterPage() {
               <button
                 onClick={handleSave}
                 disabled={saving}
-                className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-60"
+                className="flex items-center gap-1.5 rounded-lg ax-primary px-5 py-2 text-sm font-medium text-white transition-colors disabled:opacity-60"
               >
                 {saving && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
                 {saving

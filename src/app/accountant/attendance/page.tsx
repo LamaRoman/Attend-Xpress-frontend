@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '@/contexts/auth-context'
 import { api } from '@/lib/api'
+import AttendanceDateTimeInput, { isCompleteAttendanceDateTime } from '@/components/AttendanceDateTimeInput'
 import AccountantLayout from '@/components/AccountantLayout'
 import BSDatePicker, {
   adToBS,
@@ -42,7 +43,7 @@ const STATUS_COLORS: Record<string, string> = {
 }
 
 export default function AccountantAttendancePage() {
-  const { language, calendarMode } = useAuth()
+  const { language, calendarMode,historicalReadOnly } = useAuth()
   const isNp = language === 'NEPALI'
   const isBs = calendarMode === 'NEPALI'
 
@@ -125,7 +126,11 @@ export default function AccountantAttendancePage() {
       return
     }
     if (!editForm.checkOutTime) {
-      setError(isNp ? 'चेकआउट समय आवश्यक छ' : 'Check-out time is required')
+      setError(isNp ? 'चेकआउट समय आवश्यक छ' : 'Clock-out time is required')
+      return
+    }
+    if (!isCompleteAttendanceDateTime(editForm.checkOutTime)) {
+      setError(isNp ? 'पूरा मिति र समय छान्नुहोस्' : 'Select a complete date and time')
       return
     }
     setEditSaving(true)
@@ -193,11 +198,11 @@ export default function AccountantAttendancePage() {
 
   return (
     <AccountantLayout>
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-4">
         {/* Page header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900">
               {isNp ? 'उपस्थिति रेकर्ड' : 'Attendance records'}
             </h1>
             <p className="mt-1 text-sm text-slate-500">
@@ -299,8 +304,8 @@ export default function AccountantAttendancePage() {
           <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
           <p className="text-xs text-amber-700">
             {isNp
-              ? 'लेखापालले AUTO_CLOSED रेकर्डहरूको check-out समय सच्याउन र स्वीकृत गर्न सक्छन्। एकपटक स्वीकृत भएपछि सम्पादन बन्द हुन्छ। प्रशासकले मात्र पुनः सम्पादन गर्न सक्छन्।'
-              : 'Accountants can correct check-out times and acknowledge AUTO_CLOSED records. Once acknowledged, the record is locked for accountants. Only the admin can edit after acknowledgement.'}
+              ? 'लेखापालले AUTO_CLOSED रेकर्डहरूको clock-out समय सच्याउन र स्वीकृत गर्न सक्छन्। एकपटक स्वीकृत भएपछि सम्पादन बन्द हुन्छ। प्रशासकले मात्र पुनः सम्पादन गर्न सक्छन्।'
+              : 'Accountants can correct clock-out times and acknowledge AUTO_CLOSED records. Once acknowledged, the record is locked for accountants. Only the admin can edit after acknowledgement.'}
           </p>
         </div>
 
@@ -326,20 +331,20 @@ export default function AccountantAttendancePage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead>
+                <thead className="ax-table-heading">
                   <tr className="border-b border-slate-100 bg-slate-50/50">
                     {[
                       isNp ? 'कर्मचारी' : 'Employee',
                       isNp ? 'मिति' : 'Date',
-                      isNp ? 'आगमन' : 'Check In',
-                      isNp ? 'प्रस्थान' : 'Check Out',
+                      isNp ? 'आगमन' : 'Clock In',
+                      isNp ? 'प्रस्थान' : 'Clock Out',
                       isNp ? 'अवधि' : 'Duration',
                       isNp ? 'स्थिति' : 'Status',
                       isNp ? 'कार्य' : 'Actions',
                     ].map((h, i) => (
                       <th
                         key={i}
-                        className={`px-4 py-3 text-xs font-medium uppercase tracking-wider text-slate-400 ${
+                        className={`px-4 py-3 text-sm font-semibold text-slate-600 ${
                           i === 0 ? 'text-left' : i === 6 ? 'text-center' : 'text-left'
                         }`}
                       >
@@ -352,7 +357,7 @@ export default function AccountantAttendancePage() {
                   {displayedRecords.map((r) => (
                     <tr
                       key={r.id}
-                      className={`transition-colors hover:bg-slate-50/50 ${
+                      className={`transition-colors hover:bg-[#e3f2ee] ${
                         r.reviewedByAccountant ? 'opacity-60' : ''
                       }`}
                     >
@@ -412,11 +417,11 @@ export default function AccountantAttendancePage() {
                               : r.status === 'CHECKED_IN'
                                 ? isNp
                                   ? 'भित्र छ'
-                                  : 'CHECKED IN'
+                                  : 'CLOCKED IN'
                                 : r.status === 'CHECKED_OUT'
                                   ? isNp
                                     ? 'बाहिर गयो'
-                                    : 'CHECKED OUT'
+                                    : 'CLOCKED OUT'
                                   : r.status}
                           </span>
                           {r.reviewedByAccountant && (
@@ -437,6 +442,7 @@ export default function AccountantAttendancePage() {
                           ) : (
                             <div className="flex items-center gap-2">
                               <button
+                                disabled={historicalReadOnly}
                                 onClick={() => openEdit(r)}
                                 className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-100"
                               >
@@ -482,7 +488,7 @@ export default function AccountantAttendancePage() {
             <div className="flex items-start justify-between">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  {isNp ? 'चेकआउट समय सच्याउनुहोस्' : 'Correct check-out time'}
+                  {isNp ? 'चेकआउट समय सच्याउनुहोस्' : 'Correct clock-out time'}
                 </h2>
                 <p className="mt-0.5 text-sm text-slate-500">
                   {editRecord.user.firstName} {editRecord.user.lastName}
@@ -502,30 +508,25 @@ export default function AccountantAttendancePage() {
               </button>
             </div>
 
-            {/* Original check-in — read only for context */}
+            {/* Original clock-in — read only for context */}
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
               <p className="mb-1 text-xs text-slate-500">
-                {isNp ? 'चेक इन समय (परिवर्तन हुँदैन)' : 'Check-in time (read only)'}
+                {isNp ? 'चेक इन समय (परिवर्तन हुँदैन)' : 'Clock-in time (read only)'}
               </p>
               <p className="text-sm font-medium text-slate-900">
                 {formatTime(editRecord.checkInTime)}
               </p>
             </div>
 
-            {/* Check-out field */}
+            {/* Clock-out field */}
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-slate-700">
-                {isNp ? 'वास्तविक चेकआउट समय' : 'Actual check-out time'}
+                {isNp ? 'वास्तविक चेकआउट समय' : 'Actual clock-out time'}
                 <span className="ml-1 text-xs text-amber-600">
                   ({isNp ? 'सम्पादनयोग्य' : 'editable'})
                 </span>
               </label>
-              <input
-                type="datetime-local"
-                value={editForm.checkOutTime}
-                onChange={(e) => setEditForm({ ...editForm, checkOutTime: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
-              />
+              <AttendanceDateTimeInput value={editForm.checkOutTime} onChange={value => setEditForm({ ...editForm, checkOutTime: value })} isBs={isBs} isNp={isNp} label={isNp ? 'वास्तविक चेकआउट' : 'Actual clock-out'} />
               <p className="text-xs text-amber-600">
                 {isNp
                   ? 'यो रेकर्ड स्वतः बन्द भएको थियो। कर्मचारी वास्तवमा गएको समय प्रविष्ट गर्नुहोस्।'
@@ -567,7 +568,7 @@ export default function AccountantAttendancePage() {
               <button
                 onClick={submitEdit}
                 disabled={editSaving}
-                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                className="flex flex-1 items-center justify-center gap-2 rounded-lg ax-primary px-4 py-2.5 text-sm font-medium text-white transition-colors disabled:opacity-50"
               >
                 <Save className="h-4 w-4" />
                 {editSaving ? (isNp ? 'सेभ...' : 'Saving...') : isNp ? 'सेभ' : 'Save'}

@@ -1,4 +1,5 @@
 'use client'
+import WorkspaceShell, { type WorkspaceNavGroup } from './WorkspaceShell'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/auth-context'
 import {
@@ -10,21 +11,14 @@ import {
   CalendarDays,
   CreditCard,
   Settings,
-  LogOut,
   Calendar,
-  Menu,
-  X,
   Banknote,
   Receipt,
   Table2,
   Navigation,
   Building2,
   AlertTriangle,
-  Lock,
 } from 'lucide-react'
-import { useState } from 'react'
-import NotificationBell from './NotificationBell'
-import PoweredBy from './PoweredBy'
 import { FeatureLockScreen } from './FeatureLock'
 import BillingBanner from './BillingBanner'
 
@@ -32,7 +26,7 @@ interface NavItem {
   path: string
   labelNp: string
   labelEn: string
-  icon: React.ElementType
+  icon: import('lucide-react').LucideIcon
   featureKey?: string
   // When true, item only appears for ORG_ADMIN — not SUPER_ADMIN or EMPLOYEE
   orgAdminOnly?: boolean
@@ -98,7 +92,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: FileText,
     featureKey: 'reports',
   },
-  { path: '/users', labelNp: 'प्रयोगकर्ता', labelEn: 'Users', icon: Users },
+  { path: '/users', labelNp: 'प्रयोगकर्ता', labelEn: 'Employees', icon: Users },
   { path: '/leaves', labelNp: 'बिदा', labelEn: 'Leaves', icon: CalendarDays, featureKey: 'leave' },
   { path: '/payroll', labelNp: 'तलब', labelEn: 'Payroll', icon: CreditCard, featureKey: 'payroll' },
   {
@@ -112,7 +106,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     path: '/admin/billing',
     labelNp: 'योजना',
-    labelEn: 'Plan',
+    labelEn: 'Plans & billing',
     icon: Receipt,
     orgAdminOnly: true,
     hideForBranchAdmin: true,
@@ -128,74 +122,22 @@ const NAV_ITEMS: NavItem[] = [
   {
     path: '/admin/pay',
     labelNp: 'भुक्तानी',
-    labelEn: 'Pay',
+    labelEn: 'Renew subscription',
     icon: Banknote,
     orgAdminOnly: true,
     hideForBranchAdmin: true,
   },
 ]
 
-// Defined outside AdminLayout to avoid TypeScript JSX parsing errors
-// that occur when components are defined inside another component's body.
-function NavButton({
-  item,
-  active,
-  isNp,
-  mobile = false,
-  locked = false,
-  onClick,
-}: {
-  item: NavItem
-  active: boolean
-  isNp: boolean
-  mobile?: boolean
-  locked?: boolean
-  onClick: () => void
-}) {
-  const isPayItem = item.path === '/admin/pay'
-  // Locked (plan-gated) items stay clickable — clicking lands on the page's
-  // upgrade screen. They render in a muted "glassy" style with a lock so it's
-  // obvious they need an upgrade, rather than being hidden from the nav.
-  if (locked) {
-    return (
-      <button
-        onClick={onClick}
-        title={isNp ? 'अपग्रेड आवश्यक' : 'Upgrade to unlock'}
-        className={`flex w-full items-center gap-2.5 rounded-md border border-dashed border-slate-200 bg-slate-50/60 px-3 font-medium text-slate-400 transition-colors hover:border-amber-200 hover:bg-amber-50/60 hover:text-amber-700 ${mobile ? 'py-2.5 text-sm' : 'py-2 text-[13px]'}`}
-      >
-        <item.icon className="h-4 w-4 shrink-0 opacity-70" />
-        <span className="flex-1 text-left">{isNp ? item.labelNp : item.labelEn}</span>
-        <Lock className="h-3 w-3 shrink-0" />
-      </button>
-    )
-  }
-  return (
-    <button
-      onClick={onClick}
-      className={`flex w-full items-center gap-2.5 rounded-md px-3 font-medium transition-colors ${mobile ? 'py-2.5 text-sm' : 'py-2 text-[13px]'} ${
-        active
-          ? 'bg-slate-900 text-white'
-          : isPayItem
-            ? 'text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800'
-            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-      } `}
-    >
-      <item.icon className="h-4 w-4 shrink-0" />
-      {isNp ? item.labelNp : item.labelEn}
-    </button>
-  )
-}
-
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { user, logout, language, features, hasInactiveEmployees } = useAuth()
+  const { user, language, features, hasInactiveEmployees, subscription,historicalReadOnly } = useAuth()
   const pathname = usePathname()
   const router = useRouter()
-  const [sidebarOpen, setSidebarOpen] = useState(false)
   const isNp = language === 'NEPALI'
 
   const featureMap: Record<string, boolean> = {
-    // Core attendance — available on every plan (incl. FREE).
-    staticQR: true,
+    // Display real plan capabilities; backend guards remain authoritative.
+    staticQR: features.staticQR || features.rotatingQR,
     // Plan-gated nav items. These read the org's effective plan features from
     // the auth context, so a FREE-plan org (which has these off) hides the
     // corresponding nav items; OPERATIONS keeps them. Previously hardcoded to
@@ -219,19 +161,50 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   // A plan-gated item the org's plan doesn't include. SUPER_ADMIN bypasses all
   // gates (mirrors the backend feature guard), so nothing is locked for them.
   const isLockedItem = (item: NavItem) =>
-    !!item.featureKey &&
-    user?.role !== 'SUPER_ADMIN' &&
-    featureMap[item.featureKey] === false
+    !!item.featureKey && user?.role !== 'SUPER_ADMIN' && featureMap[item.featureKey] === false
 
-  // Role-based visibility is a hard filter; plan gating no longer hides items —
-  // gated items stay visible and render in a locked/upgrade style instead.
+  // Role visibility is separate from plan capabilities. Unavailable links stay hidden; direct routes still show an appropriate feature lock.
+  const historyRoutes=['/admin/attendance','/admin/reports','/users','/leaves','/payroll','/holidays','/admin/billing','/admin/pay']
+  const historyRoute=historyRoutes.some(path=>pathname===path||pathname.startsWith(path+'/'))
   const visibleNav = NAV_ITEMS.filter((item) => {
-    if (item.orgAdminOnly && !isOrgAdmin && !isBranchAdmin) return false
+    if (historicalReadOnly && item.path!=='/admin' && !historyRoutes.includes(item.path)) return false
+    if (item.orgAdminOnly && !isOrgAdmin) return false
     if (item.hideForBranchAdmin && isBranchAdmin) return false
     if (item.branchAdminOnly && !isBranchAdmin) return false
     return true
   })
 
+  const groupConfig = [
+    {
+      label: 'Workspace',
+      paths: ['/admin', '/users', '/admin/attendance', '/admin/qr', '/admin/reports'],
+    },
+    { label: 'People & payroll', paths: ['/leaves', '/payroll'] },
+    {
+      label: 'Operations',
+      paths: [
+        '/admin/roster',
+        '/holidays',
+        '/admin/branches',
+        '/admin/my-branch',
+        '/admin/field-tracking',
+      ],
+    },
+    { label: 'Account & settings', paths: ['/admin/billing', '/settings'] },
+  ]
+  const groups: WorkspaceNavGroup[] = groupConfig.map((group) => ({
+    label: group.label,
+    items: group.paths.flatMap((path) =>
+      visibleNav
+        .filter((i) => i.path === path && !isLockedItem(i))
+        .map((i) => ({
+          path: i.path,
+          label: isNp ? i.labelNp : i.labelEn,
+          icon: i.icon,
+          exact: i.path === '/admin',
+        })),
+    ),
+  }))
   const isActive = (path: string) => {
     if (path === '/admin') return pathname === '/admin'
     return pathname.startsWith(path)
@@ -241,150 +214,61 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   // place of the page so a gated feature reads as "upgrade to unlock" rather
   // than rendering a broken/empty page or a red API error.
   const lockedRoute = visibleNav.find((item) => isActive(item.path) && isLockedItem(item))
+  const subscriptionBlocked =
+    user?.role !== 'SUPER_ADMIN' &&
+    (subscription?.operationalAccess === false || user?.planFeatures?.isActive === false) &&
+    !['/admin/billing', '/admin/pay'].includes(pathname) && !(historicalReadOnly&&historyRoute)
 
   if (!user) return null
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      {/* ── Desktop Sidebar ─────────────────────────────────────────── */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-slate-200 bg-white md:flex md:w-60 lg:w-64">
-        {/* Logo */}
-        <div className="flex h-14 items-center gap-2.5 border-b border-slate-100 px-5">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-slate-900">
-            <span className="text-xs font-bold text-white">S</span>
-          </div>
-          <span className="text-sm font-semibold tracking-tight text-slate-900">
-            Attend Xpress
-          </span>
-        </div>
-
-        {/* Nav */}
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
-          {visibleNav.map((item) => (
-            <NavButton
-              key={item.path}
-              item={item}
-              active={isActive(item.path)}
-              isNp={isNp}
-              locked={isLockedItem(item)}
-              onClick={() => router.push(item.path)}
-            />
-          ))}
-        </nav>
-
-        {/* User section */}
-        <div className="border-t border-slate-100 p-3">
-          <div className="flex items-center gap-2.5 px-3 py-2">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-600">
-              {user.firstName?.[0]}
-              {user.lastName?.[0]}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-slate-900">
-                {user.firstName} {user.lastName}
-              </p>
-              <p className="truncate text-xs text-slate-400">{isNp ? 'प्रशासक' : 'Admin'}</p>
-            </div>
-            {features.notifications && <NotificationBell />}
+    <WorkspaceShell
+      groups={groups}
+      roleLabel={isBranchAdmin ? 'Branch admin' : 'Organization admin'}
+      notifications={features.notifications&&!historicalReadOnly}
+    >
+      <BillingBanner />
+      {historicalReadOnly&&<div role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Read-only access. Existing records remain available; renew to record or change data.</div>}
+      {hasInactiveEmployees && isOrgAdmin && !historicalReadOnly && (
+        <div className="border-b border-amber-200 bg-amber-50 px-4 py-3 sm:px-6 lg:px-8">
+          <div className="mx-auto flex max-w-6xl items-center gap-3">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+            <p className="flex-1 text-xs font-medium text-amber-800">
+              {isNp
+                ? 'कर्मचारी(हरू) ले १४+ दिनदेखि उपस्थिति जनाएका छैनन्। कृपया निष्क्रिय कर्मचारीहरू हटाउनुहोस् वा तिनीहरूलाई उपस्थित हुन भन्नुहोस्।'
+                : 'Employee(s) have not clocked in for 14+ days. Remove inactive employees or have them clock in to restore full access.'}
+            </p>
             <button
-              onClick={logout}
-              className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-500"
+              onClick={() => router.push('/admin/inactive-employees')}
+              className="shrink-0 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-amber-700"
             >
-              <LogOut className="h-4 w-4" />
+              {isNp ? 'व्यवस्थापन' : 'Manage'}
             </button>
           </div>
         </div>
-
-        <PoweredBy />
-      </aside>
-
-      {/* ── Mobile header ───────────────────────────────────────────── */}
-      <div className="fixed left-0 right-0 top-0 z-40 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 md:hidden">
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="rounded-md p-1.5 hover:bg-slate-100"
-          >
-            {sidebarOpen ? (
-              <X className="h-5 w-5 text-slate-600" />
-            ) : (
-              <Menu className="h-5 w-5 text-slate-600" />
-            )}
-          </button>
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-slate-900">
-            <span className="text-xs font-bold text-white">S</span>
-          </div>
-          <span className="text-sm font-semibold text-slate-900">Attend Xpress</span>
-        </div>
-        <div className="flex items-center gap-1">
-          {features.notifications && <NotificationBell />}
-          <button onClick={logout} className="rounded-md p-1.5 text-slate-400 hover:text-red-500">
-            <LogOut className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* ── Mobile sidebar overlay ──────────────────────────────────── */}
-      {sidebarOpen && (
-        <div className="fixed inset-0 z-30 md:hidden" onClick={() => setSidebarOpen(false)}>
-          <div className="absolute inset-0 bg-black/20" />
-          <div
-            className="absolute bottom-0 left-0 top-14 flex w-64 flex-col border-r border-slate-200 bg-white"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex-1 space-y-0.5 overflow-y-auto p-3">
-              {visibleNav.map((item) => (
-                <NavButton
-                  key={item.path}
-                  item={item}
-                  active={isActive(item.path)}
-                  isNp={isNp}
-                  mobile
-                  locked={isLockedItem(item)}
-                  onClick={() => {
-                    router.push(item.path)
-                    setSidebarOpen(false)
-                  }}
-                />
-              ))}
-            </div>
-            <PoweredBy />
-          </div>
-        </div>
       )}
-
-      {/* ── Main content ────────────────────────────────────────────── */}
-      <main className="flex-1 pt-14 md:ml-60 md:pt-0 lg:ml-64">
-        <BillingBanner />
-        {hasInactiveEmployees && isOrgAdmin && (
-          <div className="border-b border-amber-200 bg-amber-50 px-4 py-3 sm:px-6 lg:px-8">
-            <div className="mx-auto flex max-w-6xl items-center gap-3">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
-              <p className="flex-1 text-xs font-medium text-amber-800">
-                {isNp
-                  ? 'कर्मचारी(हरू) ले १४+ दिनदेखि उपस्थिति जनाएका छैनन्। कृपया निष्क्रिय कर्मचारीहरू हटाउनुहोस् वा तिनीहरूलाई उपस्थित हुन भन्नुहोस्।'
-                  : 'Employee(s) have not clocked in for 14+ days. Remove inactive employees or have them clock in to restore full access.'}
-              </p>
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        {subscriptionBlocked ? (
+          <section className="mx-auto max-w-lg rounded-xl border border-amber-200 bg-white p-6">
+            <h2 className="text-lg font-semibold">Subscription access paused</h2>
+            <p className="mt-2 text-sm text-slate-600">
+              {historicalReadOnly?'Your records remain available in Employees, Attendance, Reports and other eligible historical sections. Renew to resume operations.':'Your records are retained. Renew your subscription to restore access.'}
+            </p>
+            {isOrgAdmin && (
               <button
-                onClick={() => router.push('/admin/inactive-employees')}
-                className="shrink-0 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-amber-700"
+                onClick={() => router.push('/admin/billing')}
+                className="ax-primary mt-4 rounded-lg px-4 py-2 text-sm text-white"
               >
-                {isNp ? 'व्यवस्थापन' : 'Manage'}
+                View subscription
               </button>
-            </div>
-          </div>
+            )}
+          </section>
+        ) : lockedRoute ? (
+          <FeatureLockScreen featureKey={lockedRoute.featureKey as string} isNp={isNp} />
+        ) : (
+          children
         )}
-        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
-          {lockedRoute ? (
-            <FeatureLockScreen featureKey={lockedRoute.featureKey as string} isNp={isNp} />
-          ) : (
-            children
-          )}
-          <div className="mt-8 md:hidden">
-            <PoweredBy />
-          </div>
-        </div>
-      </main>
-    </div>
+      </div>
+    </WorkspaceShell>
   )
 }

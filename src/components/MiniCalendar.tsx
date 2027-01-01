@@ -12,6 +12,7 @@ import {
   toNepaliDigits,
 } from '@/components/BSDatePicker'
 import { api } from '@/lib/api'
+import { useAuth } from '@/contexts/auth-context'
 
 // ── Tithi (lunar day) calculation ──────────────────────────────────────────
 const SYNODIC_MONTH = 29.530588853
@@ -66,6 +67,7 @@ interface MiniCalendarProps {
   overrideLeaveMap?: Map<string, { name: string; reason: string }[]>
   /** Render at full-page scale inline (no portal, no fullscreen toggle) */
   expanded?: boolean
+  compactDashboard?: boolean
   /** Called (with first-of-month AD Date) whenever the calendar navigates to a new month */
   onMonthChange?: (d: Date) => void
   // ── Payroll-context props (admin per-employee view) ──────────────────────
@@ -89,13 +91,14 @@ interface MiniCalendarProps {
 export default function MiniCalendar({
   initialBs,
   isBs: isBsProp,
-  isNp = true,
+  isNp = false,
   presentDays,
   lateDays,
   offDayWorkDates,
   noLeaves = false,
   overrideLeaveMap,
   expanded = false,
+  compactDashboard = false,
   onMonthChange,
   rejectedLeaveDates,
   joinedAfter,
@@ -103,15 +106,20 @@ export default function MiniCalendar({
   holidayOverride,
   showHolidayList = false,
 }: MiniCalendarProps) {
+  const { user, features } = useAuth()
+  const isOrgAdmin = user?.role === 'ORG_ADMIN'
+  const canReadHolidayList = isOrgAdmin || user?.role === 'BRANCH_ADMIN' || user?.role === 'SUPER_ADMIN'
+
   const today = new Date()
   const todayBS = adToBS(today)
 
   const [isBs, setIsBs] = useState(isBsProp ?? initialBs ?? true)
   const [isFullscreen, setIsFullscreen] = useState(false)
-  const [viewDate, setViewDate] = useState(
-    new Date(today.getFullYear(), today.getMonth(), 1)
+  const [viewDate, setViewDate] = useState(() =>
+    compactDashboard ? today : new Date(today.getFullYear(), today.getMonth(), 1)
   )
   // key: "bsYear-bsMonth-bsDay" → holiday display name
+  const [holidayLoadState, setHolidayLoadState] = useState<'loading'|'ready'|'error'>('loading')
   const [holidayMap, setHolidayMap] = useState<Map<string, string>>(new Map())
   // Richer list for the side panel — keeps each holiday's BS/AD date and whether
   // it's org-specific (vs an inherited national holiday).
@@ -151,22 +159,26 @@ export default function MiniCalendar({
       applyWorkingDays(workingDaysOverride)
       return
     }
+    if (!isOrgAdmin) return
     api.get('/api/v1/org-settings')
       .then(res => {
         if (res.error || !res.data) return
         applyWorkingDays((res.data as any).workingDays ?? '0,1,2,3,4,5')
       })
       .catch(() => { })
-  }, [workingDaysOverride])
+  }, [workingDaysOverride, isOrgAdmin])
 
   // Fetch holidays whenever the BS year in view changes — skipped when the
   // caller supplies payroll-context holidays (org exclusions already applied).
   useEffect(() => {
-    if (holidayOverride) return
+    if (holidayOverride || !canReadHolidayList) return
+    let cancelled = false
+    setHolidayLoadState('loading')
     api.get(`/api/v1/holidays?bsYear=${viewBS.year}`)
       .then(res => {
+        if (cancelled) return
         if (res.error) {
-          console.error('[MiniCalendar] holiday fetch error:', res.error)
+          setHolidayLoadState('error')
           return
         }
         const map = new Map<string, string>()
@@ -189,9 +201,11 @@ export default function MiniCalendar({
         })
         setHolidayMap(map)
         setHolidayItems(items)
+        setHolidayLoadState('ready')
       })
-      .catch(err => console.error('[MiniCalendar] holiday fetch exception:', err))
-  }, [viewBS.year, isNp, holidayOverride])
+      .catch(() => { if (!cancelled) setHolidayLoadState('error') })
+    return () => { cancelled = true }
+  }, [viewBS.year, isNp, holidayOverride, canReadHolidayList])
 
   // Derive effective leave map — respects noLeaves and overrideLeaveMap
   const hasOverrideLeaveMap = overrideLeaveMap !== undefined
@@ -203,7 +217,7 @@ export default function MiniCalendar({
 
   // Fetch approved leaves — skipped when noLeaves or an override is supplied
   useEffect(() => {
-    if (noLeaves || hasOverrideLeaveMap) return
+    if (noLeaves || hasOverrideLeaveMap || !features.leave || !canReadHolidayList) return
     const toStr = (d: Date) =>
       `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
@@ -230,7 +244,6 @@ export default function MiniCalendar({
           ? res.data
           : (res.data as any)?.leaves ?? []
 
-        console.log(`[MiniCalendar] leaves ${fromDate}→${toDate}:`, list.length)
 
         const map = new Map<string, { name: string; reason: string }[]>()
 
@@ -269,11 +282,14 @@ export default function MiniCalendar({
     ? bsToAD(year, month, 1).getDay()
     : new Date(year, month - 1, 1).getDay()
 
-  const prevMonth = () =>
-    setViewDate(d => new Date(d.getFullYear(), d.getMonth() - 1, 1))
-
-  const nextMonth = () =>
-    setViewDate(d => new Date(d.getFullYear(), d.getMonth() + 1, 1))
+  const moveMonth = (delta: number) => setViewDate(d => {
+    if (!compactDashboard || !isBs) return new Date(d.getFullYear(), d.getMonth() + delta, 1)
+    const current = adToBS(d)
+    const index = current.year * 12 + current.month - 1 + delta
+    return bsToAD(Math.floor(index / 12), index % 12 + 1, 1)
+  })
+  const prevMonth = () => moveMonth(-1)
+  const nextMonth = () => moveMonth(1)
 
   const monthLabel = isBs
     ? `${isNp ? BS_MONTHS_NP[month - 1] : BS_MONTHS_EN[month - 1]} ${isNp ? toNepaliDigits(year) : year}`
@@ -314,6 +330,15 @@ export default function MiniCalendar({
         gap: 'gap-1',
         dayAlign: 'text-center',
       }
+      : compactDashboard
+        ? {
+          wrap: 'relative min-w-0 w-full rounded-xl border border-slate-200 bg-white p-3',
+          weekdayText: 'text-xs font-semibold', weekdayPy: 'py-1.5',
+          bsCell: 'min-w-0 h-14 flex flex-col justify-between rounded-md px-1.5 py-1',
+          adCell: 'min-w-0 h-12 flex flex-col items-center justify-between rounded-md py-1',
+          dayText: 'text-lg', tithiText: 'text-xs', secText: 'text-xs',
+          headerText: 'text-sm', subText: 'text-xs', gap: 'gap-px', dayAlign: 'text-center',
+        }
       : expanded
         ? {
           wrap: 'relative w-full rounded-2xl border border-slate-200 bg-white px-5 pb-5 pt-4 shadow-sm',
@@ -347,7 +372,8 @@ export default function MiniCalendar({
     return (
       <div className={s.wrap}>
         {/* TOP RIGHT: BS/AD toggle + fullscreen button (hidden when already expanded) */}
-        <div className="absolute right-3 top-3 flex items-center gap-1.5">
+        <div className={compactDashboard && !full ? "flex justify-between gap-2" : "absolute right-3 top-3 flex items-center gap-1.5"}>
+          {compactDashboard && !full && <button onClick={()=>setViewDate(new Date())} className="rounded border border-teal-200 px-2 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-50">{isNp?'आज':'Today'}</button>}
           {!expanded && (
             <button
               onClick={() => setIsFullscreen(v => !v)}
@@ -361,13 +387,13 @@ export default function MiniCalendar({
           <div className={`flex rounded-md border border-slate-200 p-0.5 bg-white ${full || expanded ? 'w-20' : 'w-[70px]'}`}>
             <button
               onClick={() => setIsBs(true)}
-              className={`flex-1 rounded px-1 py-[2px] ${full || expanded ? 'text-xs' : 'text-[10px]'} ${isBs ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
+              className={`flex-1 rounded px-1 py-[2px] ${full || expanded ? 'text-xs' : 'text-[10px]'} ${isBs ? 'bg-teal-700 text-white' : 'text-slate-600'}`}
             >
               BS
             </button>
             <button
               onClick={() => setIsBs(false)}
-              className={`flex-1 rounded px-1 py-[2px] ${full || expanded ? 'text-xs' : 'text-[10px]'} ${!isBs ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
+              className={`flex-1 rounded px-1 py-[2px] ${full || expanded ? 'text-xs' : 'text-[10px]'} ${!isBs ? 'bg-teal-700 text-white' : 'text-slate-600'}`}
             >
               AD
             </button>
@@ -375,9 +401,10 @@ export default function MiniCalendar({
         </div>
 
         {/* HEADER */}
-        <div className={`flex items-center justify-between ${full ? 'mb-4 mt-2' : 'mb-3 mt-4'}`}>
+        <div className={`flex items-center justify-between ${full ? 'mb-4 mt-2' : compactDashboard ? 'mb-1 mt-1' : 'mb-3 mt-4'}`}>
           <button
             onClick={prevMonth}
+            aria-label="Previous month"
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
           >
             <ChevronLeft className={full ? 'h-5 w-5' : 'h-4 w-4'} />
@@ -390,6 +417,7 @@ export default function MiniCalendar({
 
           <button
             onClick={nextMonth}
+            aria-label="Next month"
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
           >
             <ChevronRight className={full ? 'h-5 w-5' : 'h-4 w-4'} />
@@ -476,7 +504,7 @@ export default function MiniCalendar({
               : undefined
 
             const cellBg = active
-              ? 'bg-slate-900'
+              ? 'bg-teal-700'
               : isOffDayWork ? 'bg-purple-50 hover:bg-purple-100'
                   : isPreJoin ? 'bg-slate-50/50'
                     : isLate ? 'bg-amber-50 hover:bg-amber-100'
@@ -529,7 +557,7 @@ export default function MiniCalendar({
                 key={day}
                 title={hoverTitle}
                 onClick={handleLeaveClick}
-                className={`${s.adCell} ${active ? 'bg-slate-900' : cellBg} ${leaveNames ? 'cursor-pointer' : ''}`}
+                className={`${s.adCell} ${active ? 'bg-teal-700' : cellBg} ${leaveNames ? 'cursor-pointer' : ''}`}
               >
                 {/* secondary date (BS) — top */}
                 <span className={`leading-none ${subColor} ${s.secText}`}>{secondary}</span>
@@ -590,8 +618,8 @@ export default function MiniCalendar({
   )
 
   const holidayPanel = (
-    <aside className="shrink-0 lg:w-72">
-      <div className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-4">
+    <aside className={compactDashboard ? "min-w-0" : "shrink-0 lg:w-72"}>
+      <div className={compactDashboard?"rounded-xl border border-slate-200 bg-white p-3":"flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-4"}>
         <div className="mb-3 flex items-center gap-2.5">
           <div className="rounded-lg bg-rose-50 p-2">
             <CalendarDays className="h-4 w-4 text-rose-500" />
@@ -603,8 +631,10 @@ export default function MiniCalendar({
             <p className="truncate text-[11px] text-slate-400">{panelMonthLabel}</p>
           </div>
         </div>
-        {monthHolidays.length === 0 ? (
-          <p className="py-8 text-center text-xs text-slate-400">
+        {holidayLoadState !== 'ready' && !holidayOverride ? (
+          <p className="text-sm text-slate-600">{holidayLoadState === 'error' ? (isNp ? 'बिदा लोड गर्न सकिएन' : 'Holidays unavailable') : (isNp ? 'लोड हुँदैछ' : 'Loading holidays…')}</p>
+        ) : monthHolidays.length === 0 ? (
+          <p className={compactDashboard?"text-sm text-slate-600":"py-8 text-center text-xs text-slate-400"}>
             {isNp ? 'यस महिना कुनै बिदा छैन' : 'No holidays this month'}
           </p>
         ) : (
@@ -637,7 +667,7 @@ export default function MiniCalendar({
 
   const calendarBody =
     showHolidayList && expanded ? (
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-stretch">
+      <div className={compactDashboard ? "flex min-w-0 flex-col gap-2" : "flex flex-col gap-4 lg:flex-row lg:items-stretch"}>
         <div className="min-w-0 lg:flex-1">{renderCalendar(false)}</div>
         {holidayPanel}
       </div>

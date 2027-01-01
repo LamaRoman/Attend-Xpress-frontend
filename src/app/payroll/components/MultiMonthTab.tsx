@@ -57,9 +57,9 @@ export default function MultiMonthTab({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-4">
       {/* Filter card */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5">
+      <div className="rounded-xl border border-slate-200 bg-white p-4">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
             <h2 className="mb-1 text-sm font-semibold text-slate-900">
@@ -90,7 +90,7 @@ export default function MultiMonthTab({
             <button
               onClick={onLoad}
               disabled={loadingMultiMonth}
-              className="flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+              className="flex items-center gap-2 rounded-lg ax-primary px-4 py-2 text-sm font-medium text-white transition-colors disabled:opacity-50"
             >
               <BarChart3 className="h-4 w-4" />
               {loadingMultiMonth ? t('common.loading', lang) : t('common.view', lang)}
@@ -190,7 +190,7 @@ function DataTable({
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead>
+          <thead className="ax-table-heading">
             <tr className="border-b border-slate-100 bg-slate-50/50">
               <th className="sticky left-0 z-10 bg-slate-50/50 px-4 py-3 text-left text-xs font-medium uppercase text-slate-400">
                 {t('payroll.employee', lang)}
@@ -214,7 +214,7 @@ function DataTable({
             {data.employees.map((emp: any) => (
               <React.Fragment key={emp.membershipId}>
                 <tr
-                  className="cursor-pointer hover:bg-slate-50/50"
+                  className="cursor-pointer hover:bg-[#e3f2ee]"
                   onClick={() => onToggleExpand(emp.membershipId)}
                 >
                   <td className="sticky left-0 z-10 bg-white px-4 py-3">

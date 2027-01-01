@@ -420,7 +420,7 @@ const translations: Record<string, Record<Language, string>> = {
 /**
  * Get translated string
  */
-export function t(key: string, lang: Language = 'NEPALI'): string {
+export function t(key: string, _lang: Language = 'ENGLISH'): string {
   const entry = translations[key]
   if (!entry) {
     if (process.env.NODE_ENV === 'development') {
@@ -428,5 +428,5 @@ export function t(key: string, lang: Language = 'NEPALI'): string {
     }
     return key
   }
-  return entry[lang] || entry['ENGLISH'] || key
+  return entry['ENGLISH'] || key
 }

@@ -1,10 +1,10 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/auth-context'
 import { api } from '@/lib/api'
-import { adToBS, bsToAD } from '@/components/BSDatePicker'
+import BSDatePicker, { adToBS, bsToAD } from '@/components/BSDatePicker'
 import AdminLayout from '@/components/AdminLayout'
 import {
   Calendar,
@@ -21,6 +21,8 @@ import {
   Check,
   Briefcase,
   RotateCcw,
+  Search,
+  ChevronDown,
 } from 'lucide-react'
 
 interface Holiday {
@@ -33,6 +35,7 @@ interface Holiday {
   bsDay: number
   type: 'PUBLIC_HOLIDAY' | 'RESTRICTED_HOLIDAY' | 'ORGANIZATION_HOLIDAY' | 'WORKING_DAY_OVERRIDE'
   isActive: boolean
+  organizationId?: string | null
   isRecurring: boolean
   description: string | null
   alreadyImported?: boolean
@@ -98,7 +101,8 @@ const BS_MONTHS_EN = [
 ]
 
 export default function HolidaysPage() {
-  const { user, isLoading, language } = useAuth()
+  const { user, isLoading, language, calendarMode,historicalReadOnly } = useAuth()
+  const isBs = calendarMode === 'NEPALI'
   const router = useRouter()
   const isNp = language === 'NEPALI'
 
@@ -116,6 +120,14 @@ export default function HolidaysPage() {
   const [holidays, setHolidays] = useState<Holiday[]>([])
   const [filterYear, setFilterYear] = useState(currentBsYear)
   const [filterMonth, setFilterMonth] = useState<number | undefined>(undefined)
+  const [search, setSearch] = useState('')
+  const [monthExpansion, setMonthExpansion] = useState<Record<string, boolean>>({})
+  const [filterType, setFilterType] = useState<'ALL' | 'PUBLIC_HOLIDAY' | 'RESTRICTED_HOLIDAY' | 'ORGANIZATION_HOLIDAY' | 'WORKING_DAY'>('ALL')
+  const [loadingList, setLoadingList] = useState(true)
+  const [listError, setListError] = useState('')
+  const listSequence = useRef(0)
+  const [loadingMaster, setLoadingMaster] = useState(false)
+  const [masterError, setMasterError] = useState('')
   const [syncing, setSyncing] = useState(false)
   const [importing, setImporting] = useState(false)
   const [showAddModal, setShowAddModal] = useState(false)
@@ -127,12 +139,11 @@ export default function HolidaysPage() {
 
   const [form, setForm] = useState({
     name: '',
-    nameNepali: '',
     bsYear: currentBsYear,
     bsMonth: 1,
     bsDay: 1,
     date: bsToDateStr(currentBsYear, 1, 1),
-    type: 'PUBLIC_HOLIDAY' as const,
+    type: 'ORGANIZATION_HOLIDAY' as Exclude<Holiday['type'], 'WORKING_DAY_OVERRIDE'>,
     description: '',
   })
 
@@ -141,13 +152,21 @@ export default function HolidaysPage() {
   }, [user, isLoading, router])
 
   const loadHolidays = useCallback(async () => {
+    const request = ++listSequence.current
+    setLoadingList(true)
+    setListError('')
     let url = '/api/v1/holidays?bsYear=' + filterYear
     if (filterMonth) url += '&bsMonth=' + filterMonth
     const res = await api.get(url)
-    if (res.data) {
+    if (request !== listSequence.current) return
+    if (Array.isArray(res.data)) {
       setHolidays(res.data as Holiday[])
       setLastRefreshed(new Date())
+    } else {
+      setHolidays([])
+      setListError(res.error?.message ?? 'Could not load holidays.')
     }
+    setLoadingList(false)
   }, [filterYear, filterMonth])
 
   useEffect(() => {
@@ -155,10 +174,14 @@ export default function HolidaysPage() {
   }, [user, filterYear, filterMonth, loadHolidays])
 
   const loadMasterHolidays = async () => {
+    setLoadingMaster(true)
+    setMasterError('')
+    setMasterHolidays([])
     const res = await api.get('/api/v1/holidays/master?bsYear=' + filterYear)
-    if (res.data) {
+    if (Array.isArray(res.data)) {
       setMasterHolidays(res.data as Holiday[])
-    }
+    } else setMasterError(res.error?.message ?? 'Could not load master holidays.')
+    setLoadingMaster(false)
   }
 
   const syncHolidays = async () => {
@@ -214,12 +237,11 @@ export default function HolidaysPage() {
       setShowAddModal(false)
       setForm({
         name: '',
-        nameNepali: '',
         bsYear: currentBsYear,
         bsMonth: 1,
         bsDay: 1,
         date: bsToDateStr(currentBsYear, 1, 1),
-        type: 'PUBLIC_HOLIDAY',
+        type: 'ORGANIZATION_HOLIDAY',
         description: '',
       })
       loadHolidays()
@@ -227,13 +249,16 @@ export default function HolidaysPage() {
     }
   }
 
-  const deleteHoliday = async (id: string, name: string) => {
-    if (!confirm((isNp ? 'मेटाउने: ' : 'Delete: ') + name + '?')) return
-    const res = await api.delete('/api/v1/holidays/' + id)
+  const deleteHoliday = async (h: Holiday) => {
+    const question = h.organizationId === null
+      ? (isNp ? `"${h.name}" लाई यस संस्थामा मात्रै कार्य दिन बनाउने?` : `Make "${h.name}" a working day for this organization only?`)
+      : (isNp ? `"${h.name}" हटाउने?` : `Remove "${h.name}" from this organization's holidays?`)
+    if (!confirm(question)) return
+    const res = await api.delete('/api/v1/holidays/' + h.id)
     if (res.error) {
       setError(res.error.message)
     } else {
-      setSuccess(isNp ? 'बिदा मेटाइयो' : 'Holiday deleted')
+      setSuccess((res.data as { message?: string } | undefined)?.message || (isNp ? 'बिदा हटाइयो' : 'Holiday removed'))
       loadHolidays()
       setTimeout(() => setSuccess(''), 3000)
     }
@@ -270,12 +295,36 @@ export default function HolidaysPage() {
 
   if (!user) return null
 
-  // Group holidays by month
-  const grouped: Record<number, Holiday[]> = {}
-  holidays.forEach((h) => {
-    if (!grouped[h.bsMonth]) grouped[h.bsMonth] = []
-    grouped[h.bsMonth].push(h)
+  const visibleHolidays = holidays.filter(h => {
+    const query = search.trim().toLowerCase()
+    const matchesSearch = !query || [h.name, h.nameNepali ?? '', h.description ?? '', BS_MONTHS_EN[h.bsMonth-1], `${h.bsYear}/${String(h.bsMonth).padStart(2,'0')}/${String(h.bsDay).padStart(2,'0')}`].join(' ').toLowerCase().includes(query)
+    const matchesType = filterType === 'ALL' || (filterType === 'WORKING_DAY' ? h.isOverridden : h.type === filterType && !h.isOverridden)
+    return matchesSearch && matchesType
   })
+  const monthGroups = Array.from(new Set(visibleHolidays.map(h => h.bsMonth))).sort((a,b)=>a-b).map(month => ({
+    month, items: visibleHolidays.filter(h => h.bsMonth === month).sort((a,b)=>a.bsDay-b.bsDay || a.name.localeCompare(b.name)),
+  }))
+  const todayBs = adToBS(new Date())
+  const defaultMonth = filterYear === todayBs.year && monthGroups.some(g=>g.month===todayBs.month)
+    ? todayBs.month : monthGroups[0]?.month
+  const activeFilter = Boolean(filterMonth || search.trim() || filterType !== 'ALL')
+  const monthKey = (month: number) => [filterYear, filterMonth ?? 0, filterType, search.trim().toLowerCase(), month].join(':')
+  const isMonthOpen = (month: number) => monthExpansion[monthKey(month)] ?? (activeFilter || month === defaultMonth)
+  const allMonthsOpen = monthGroups.length > 0 && monthGroups.every(g=>isMonthOpen(g.month))
+  const toggleAllMonths = () => {
+    const next = !allMonthsOpen
+    setMonthExpansion(prev => ({...prev, ...Object.fromEntries(monthGroups.map(g=>[monthKey(g.month),next]))}))
+  }
+  const exceptionCount = holidays.filter(h => h.isOverridden).length
+  const formatHolidayDate = (h: Holiday) => `${h.bsYear}/${String(h.bsMonth).padStart(2,'0')}/${String(h.bsDay).padStart(2,'0')}`
+  const openAddHoliday = () => {
+    const today = adToBS(new Date())
+    const month = filterMonth ?? (filterYear === today.year ? today.month : 1)
+    const day = filterYear === today.year && month === today.month ? today.day : 1
+    setForm({ name: '', bsYear: filterYear, bsMonth: month, bsDay: day, date: bsToDateStr(filterYear,month,day), type: 'ORGANIZATION_HOLIDAY', description: '' })
+    setError('')
+    setShowAddModal(true)
+  }
 
   // Group master holidays by month for import modal
   const groupedMaster: Record<number, Holiday[]> = {}
@@ -288,11 +337,11 @@ export default function HolidaysPage() {
 
   return (
     <AdminLayout>
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-4">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900">
               {isNp ? 'बिदा व्यवस्थापन' : 'Holiday management'}
             </h1>
             <p className="mt-1 text-sm text-slate-500">
@@ -314,11 +363,14 @@ export default function HolidaysPage() {
             )}
             <button
               onClick={loadHolidays}
-              disabled={syncing}
+              disabled={syncing || loadingList}
               className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
               {isNp ? 'रिफ्रेश' : 'Refresh'}
+            </button>
+            <button disabled={historicalReadOnly} onClick={openAddHoliday} className="inline-flex items-center gap-2 rounded-lg ax-primary px-4 py-2 text-sm font-semibold">
+              <Plus className="h-4 w-4"/>{isNp ? 'बिदा थप्नुहोस्' : 'Add holiday'}
             </button>
           </div>
         </div>
@@ -342,194 +394,99 @@ export default function HolidaysPage() {
           </div>
         )}
 
-        {/* Filters and Actions */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-            <div className="flex items-center gap-3">
-              <select
-                value={filterYear}
-                onChange={(e) => setFilterYear(Number(e.target.value))}
-                className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
-              >
-                {[2080, 2081, 2082, 2083, 2084, 2085].map((y) => (
-                  <option key={y} value={y}>
-                    {y} BS
-                  </option>
-                ))}
-              </select>
-              <select
-                value={filterMonth || ''}
-                onChange={(e) =>
-                  setFilterMonth(e.target.value ? Number(e.target.value) : undefined)
-                }
-                className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
-              >
-                <option value="">{isNp ? 'सबै महिना' : 'All months'}</option>
-                {BS_MONTHS.map((m, i) => (
-                  <option key={i} value={i + 1}>
-                    {isNp ? m : BS_MONTHS_EN[i]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={openImportModal}
-                className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800"
-              >
-                <Download className="h-3.5 w-3.5" />
-                {isNp ? 'मास्टर आयात' : 'Import master'}
-              </button>
-              <button
-                onClick={syncHolidays}
-                disabled={syncing}
-                className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
-                {isNp ? 'नेपाल बिदा सिंक' : 'Sync Nepal'}
-              </button>
-              <button
-                onClick={() => setShowAddModal(true)}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                {isNp ? 'बिदा थप्नुहोस्' : 'Add holiday'}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Stats */}
-        <div className="grid grid-cols-3 gap-3">
-          <div className="rounded-xl border border-slate-200 bg-white p-4 text-center">
-            <div className="text-xl font-semibold tracking-tight text-slate-900">
-              {holidays.length}
-            </div>
-            <div className="mt-0.5 text-xs text-slate-500">{isNp ? 'जम्मा बिदा' : 'Total'}</div>
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-4 text-center">
-            <div className="text-xl font-semibold tracking-tight text-rose-600">
-              {holidays.filter((h) => h.type === 'PUBLIC_HOLIDAY').length}
-            </div>
-            <div className="mt-0.5 text-xs text-slate-500">{isNp ? 'सार्वजनिक' : 'Public'}</div>
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-4 text-center">
-            <div className="text-xl font-semibold tracking-tight text-blue-600">
-              {holidays.filter((h) => h.type === 'ORGANIZATION_HOLIDAY').length}
-            </div>
-            <div className="mt-0.5 text-xs text-slate-500">
-              {isNp ? 'संस्थागत' : 'Organization'}
-            </div>
-          </div>
-        </div>
-
-        {/* Holidays List by Month */}
-        {Object.keys(grouped).length > 0 ? (
-          Object.entries(grouped)
-            .sort(([a], [b]) => Number(a) - Number(b))
-            .map(([month, items]) => (
-              <div
-                key={month}
-                className="overflow-hidden rounded-xl border border-slate-200 bg-white"
-              >
-                <div className="border-b border-slate-100 bg-slate-50 px-5 py-3">
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    {isNp ? BS_MONTHS[Number(month) - 1] : BS_MONTHS_EN[Number(month) - 1]}{' '}
-                    {filterYear}
-                  </h3>
-                </div>
-                <div className="divide-y divide-slate-100">
-                  {items.map((h) => {
-                    const cfg = TYPE_CONFIG[h.type]
-                    return (
-                      <div
-                        key={h.id}
-                        className={`flex items-center justify-between p-4 transition-colors hover:bg-slate-50/50 ${h.isOverridden ? 'opacity-60' : ''}`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-12 w-12 flex-col items-center justify-center rounded-lg border border-slate-200 bg-slate-100">
-                            <span className="text-[10px] font-medium text-slate-500">
-                              {isNp
-                                ? BS_MONTHS[h.bsMonth - 1].slice(0, 3)
-                                : BS_MONTHS_EN[h.bsMonth - 1].slice(0, 3)}
-                            </span>
-                            <span className="text-base font-semibold text-slate-900">
-                              {h.bsDay}
-                            </span>
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-medium text-slate-900">
-                                {isNp && h.nameNepali ? h.nameNepali : h.name}
-                              </span>
-                              {h.isOverridden && (
-                                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
-                                  <Briefcase className="h-3 w-3" />
-                                  {isNp ? 'काम गर्ने दिन' : 'Working day'}
-                                </span>
-                              )}
-                            </div>
-                            <div className="mt-1 flex items-center gap-2">
-                              <span
-                                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium ${cfg.color}`}
-                              >
-                                <cfg.icon className="h-3 w-3" />
-                                {isNp ? cfg.labelNp : cfg.labelEn}
-                              </span>
-                              <span className="text-[10px] text-slate-400">
-                                {new Date(h.date).toLocaleDateString('en-US', {
-                                  month: 'short',
-                                  day: 'numeric',
-                                  year: 'numeric',
-                                })}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-1">
-                          {/* Restore button — shown when this holiday has been excluded for this org */}
-                          {h.isOverridden && h.overrideId && (
-                            <button
-                              onClick={() => removeOverride(h.overrideId!, h.name)}
-                              className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-amber-50 hover:text-amber-600"
-                              title={isNp ? 'बिदा पुनर्स्थापित गर्नुहोस्' : 'Restore as holiday'}
-                            >
-                              <RotateCcw className="h-4 w-4" />
-                            </button>
-                          )}
-                          {/* Trash — for national holidays on org admin view, creates a per-org exclusion */}
-                          {!h.isOverridden && (
-                            <button
-                              onClick={() => deleteHoliday(h.id, h.name)}
-                              className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                              title={isNp ? 'हटाउनुहोस्' : 'Remove'}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
+        {/* One compact register: filtered year, organization-only changes, full date and status. */}
+        <section className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div className="border-b border-slate-200 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-900">{isNp ? 'बिदा सूची' : 'Holiday register'}</h2>
+                <p className="mt-0.5 text-sm text-slate-600">{isNp ? 'वार्षिक सार्वजनिक र संस्थागत बिदाहरू' : 'Public and organization holidays by BS year'}</p>
               </div>
-            ))
-        ) : (
-          <div className="rounded-xl border border-slate-200 bg-white p-12 text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-xl bg-slate-100">
-              <Calendar className="h-8 w-8 text-slate-400" />
+              <div className="flex flex-wrap items-center gap-2">
+                <button disabled={historicalReadOnly} onClick={openImportModal} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-teal-800 hover:bg-teal-50">
+                  <Download className="h-4 w-4"/>{isNp ? 'मास्टर आयात' : 'Import master'}
+                </button>
+                <button onClick={syncHolidays} disabled={historicalReadOnly||syncing} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-teal-800 hover:bg-teal-50 disabled:opacity-50">
+                  <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`}/>{isNp ? 'नेपाल बिदा सिंक' : 'Sync Nepal'}
+                </button>
+              </div>
             </div>
-            <h3 className="mb-1 text-sm font-semibold text-slate-900">
-              {isNp ? 'कुनै बिदा छैन' : 'No holidays'}
-            </h3>
-            <p className="mb-4 text-xs text-slate-500">
-              {isNp
-                ? 'मास्टरबाट आयात गर्नुहोस् वा नयाँ थप्नुहोस्'
-                : 'Import from master or add new'}
-            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="relative min-w-0 flex-1 basis-48">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/>
+                <input aria-label={isNp ? 'बिदा खोज्नुहोस्' : 'Search holidays'} placeholder={isNp ? 'बिदा वा मिति खोज्नुहोस्' : 'Search holiday or date'} value={search} onChange={e=>setSearch(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 pl-9 text-sm"/>
+              </div>
+              <select aria-label="BS year" value={filterYear} onChange={e=>setFilterYear(Number(e.target.value))} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                {Array.from({length:Math.max(6,currentBsYear-2080+3)},(_,i)=>2080+i).map(y=><option key={y} value={y}>{y} BS</option>)}
+              </select>
+              <select aria-label="Month" value={filterMonth||''} onChange={e=>setFilterMonth(e.target.value?Number(e.target.value):undefined)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                <option value="">{isNp?'सबै महिना':'All months'}</option>
+                {BS_MONTHS.map((m,i)=><option key={i} value={i+1}>{isNp?m:BS_MONTHS_EN[i]}</option>)}
+              </select>
+              <select aria-label="Holiday type" value={filterType} onChange={e=>setFilterType(e.target.value as typeof filterType)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                <option value="ALL">{isNp?'सबै प्रकार':'All types'}</option>
+                <option value="PUBLIC_HOLIDAY">{isNp?'सार्वजनिक':'Public'}</option>
+                <option value="RESTRICTED_HOLIDAY">{isNp?'प्रतिबन्धित':'Restricted'}</option>
+                <option value="ORGANIZATION_HOLIDAY">{isNp?'संस्थागत':'Organization'}</option>
+                <option value="WORKING_DAY">{isNp?'कार्य दिन':'Working day exceptions'}</option>
+              </select>
+            </div>
+            {!loadingList && !listError && <p aria-live="polite" className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-slate-600">
+              <span><strong className="text-slate-900">{holidays.length}</strong> {isNp?'प्रविष्टि':'entries'}</span>
+              <span aria-hidden="true">·</span><span><strong className="text-slate-900">{holidays.length-exceptionCount}</strong> {isNp?'बिदा प्रविष्टि':'holiday entries'}</span>
+              <span aria-hidden="true">·</span><span><strong className="text-slate-900">{exceptionCount}</strong> {isNp?'कार्य दिन अपवाद':'working-day exceptions'}</span>
+              {(search || filterType !== 'ALL') && <><span aria-hidden="true">·</span><span>{visibleHolidays.length} {isNp?'नतिजा':'matching'}</span></>}
+              {monthGroups.length > 1 && <button type="button" onClick={toggleAllMonths} className="ml-auto text-xs font-semibold text-teal-800 hover:underline">{allMonthsOpen ? (isNp?'सबै बन्द गर्नुहोस्':'Collapse all') : (isNp?'सबै खोल्नुहोस्':'Expand all')}</button>}
+            </p>}
           </div>
-        )}
+          {loadingList ? <div role="status" className="p-8 text-center text-sm text-slate-600">{isNp?'लोड हुँदैछ…':'Loading holidays…'}</div> :
+           listError ? <div role="alert" className="p-5 text-sm text-rose-700">{listError} <button onClick={loadHolidays} className="font-semibold underline">Retry</button></div> :
+           visibleHolidays.length === 0 ? <div className="px-4 py-8 text-center">
+              <Calendar className="mx-auto mb-3 h-7 w-7 text-teal-700"/>
+              <h3 className="text-base font-semibold text-slate-900">{holidays.length ? (isNp?'कुनै नतिजा छैन':'No matching holidays') : (isNp?'कुनै बिदा छैन':'No holidays')}</h3>
+              <p className="mt-1 text-sm text-slate-600">{holidays.length ? (isNp?'फिल्टर परिवर्तन गर्नुहोस्':'Try a different search or filter.') : (isNp?'मास्टरबाट आयात गर्नुहोस् वा नयाँ थप्नुहोस्':'Import master holidays or add a holiday for this year.')}</p>
+            </div> :
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] text-left text-sm">
+                <thead className="ax-table-heading border-b border-slate-200"><tr>
+                  <th scope="col" className="px-4 py-3">{isNp?'मिति (BS)':'Date (BS)'}</th>
+                  <th scope="col" className="px-4 py-3">{isNp?'बिदा':'Holiday'}</th>
+                  <th scope="col" className="px-4 py-3">{isNp?'प्रकार':'Type'}</th>
+                  <th scope="col" className="px-4 py-3">{isNp?'स्थिति':'Status'}</th>
+                  <th scope="col" className="px-4 py-3 text-right">{isNp?'कार्य':'Actions'}</th>
+                </tr></thead>
+                {monthGroups.map(({month,items})=>{
+                  const expanded = isMonthOpen(month)
+                  const monthName = isNp ? BS_MONTHS[month-1] : BS_MONTHS_EN[month-1]
+                  const currentMonth = filterYear===todayBs.year && month===todayBs.month
+                  return <tbody key={month} className="divide-y divide-slate-100 border-b border-slate-200 last:border-b-0">
+                    <tr><td colSpan={5} className="p-0">
+                      <button type="button" aria-expanded={expanded}
+                        onClick={()=>setMonthExpansion(prev=>({...prev,[monthKey(month)]:!expanded}))}
+                        className={`ax-row flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm font-semibold text-slate-800 ${expanded ? 'bg-[#edf7f3]' : 'bg-white'}`}>
+                        <ChevronDown className={`h-4 w-4 shrink-0 text-teal-700 transition-transform ${expanded?'':'-rotate-90'}`}/>
+                        <span>{monthName} <span className="ml-1 text-slate-500">({items.length})</span></span>
+                        {currentMonth && <span className="rounded-full bg-teal-100 px-2 py-0.5 text-xs font-medium text-teal-800">{isNp?'हालको महिना':'Current month'}</span>}
+                      </button>
+                    </td></tr>
+                  {expanded && items.map(h=>{
+                    const cfg=TYPE_CONFIG[h.type]
+                    return <tr key={h.id} className="transition-colors hover:bg-[#e3f2ee] focus-within:bg-[#e3f2ee]">
+                      <td className="whitespace-nowrap px-4 py-2.5"><span className="font-semibold tabular-nums text-slate-900">{formatHolidayDate(h)}</span>{!isBs && <div className="mt-0.5 text-xs text-slate-600">{new Date(h.date).toLocaleDateString('en-GB')}</div>}</td>
+                      <td className="px-4 py-2.5"><span className="font-semibold text-slate-900">{isNp&&h.nameNepali?h.nameNepali:h.name}</span>{h.description&&<div className="mt-0.5 max-w-md text-xs text-slate-600">{h.description}</div>}{h.organizationId===null&&<div className="mt-0.5 text-xs text-slate-500">{isNp?'राष्ट्रिय पात्रो':'National calendar'}</div>}</td>
+                      <td className="px-4 py-2.5"><span className={`inline-flex whitespace-nowrap items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium ${cfg.color}`}><cfg.icon className="h-3.5 w-3.5"/>{isNp?cfg.labelNp:cfg.labelEn}</span></td>
+                      <td className="whitespace-nowrap px-4 py-2.5"><span className={`inline-flex items-center gap-1.5 text-sm font-medium ${h.isOverridden?'text-teal-800':'text-slate-700'}`}><span className={`h-2 w-2 rounded-full ${h.isOverridden?'bg-teal-600':'bg-rose-400'}`}/>{h.isOverridden?(isNp?'कार्य दिन':'Working day'):(isNp?'बिदा':'Holiday')}</span></td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                        {h.isOverridden && h.overrideId && <button disabled={historicalReadOnly} onClick={()=>removeOverride(h.overrideId!,h.name)} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100" title="Restore as holiday" aria-label={`Restore ${h.name} as holiday`}><RotateCcw className="h-4 w-4"/>{isNp?'पुनर्स्थापित':'Restore'}</button>}
+                        {!h.isOverridden && <button disabled={historicalReadOnly} onClick={()=>deleteHoliday(h)} className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold ${h.organizationId===null?'text-teal-800 hover:bg-teal-100':'text-rose-700 hover:bg-rose-50'}`} aria-label={h.organizationId===null?`Make ${h.name} a working day`:`Remove ${h.name}`}>{h.organizationId===null?<Briefcase className="h-4 w-4"/>:<Trash2 className="h-4 w-4"/>}{h.organizationId===null?(isNp?'कार्य दिन बनाउनुहोस्':'Make working day'):(isNp?'हटाउनुहोस्':'Remove')}</button>}
+                      </td>
+                    </tr>
+                  })}
+                  </tbody>
+                })}
+              </table>
+            </div>}
+        </section>
       </div>
 
       {/* Import from Master Modal */}
@@ -553,7 +510,9 @@ export default function HolidaysPage() {
               </button>
             </div>
 
-            {masterHolidays.length === 0 ? (
+            {loadingMaster ? <div role="status" className="p-8 text-center text-sm text-slate-600">Loading master holidays…</div> :
+            masterError ? <div role="alert" className="p-5 text-sm text-rose-700">{masterError} <button onClick={loadMasterHolidays} className="font-semibold underline">Retry</button></div> :
+            masterHolidays.length === 0 ? (
               <div className="p-12 text-center">
                 <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-xl bg-slate-100">
                   <Calendar className="h-8 w-8 text-slate-400" />
@@ -584,7 +543,7 @@ export default function HolidaysPage() {
                   )}
                 </div>
 
-                <div className="flex-1 space-y-4 overflow-y-auto p-5">
+                <div className="flex-1 space-y-3 overflow-y-auto p-4">
                   {Object.entries(groupedMaster)
                     .sort(([a], [b]) => Number(a) - Number(b))
                     .map(([month, items]) => (
@@ -592,7 +551,7 @@ export default function HolidaysPage() {
                         key={month}
                         className="overflow-hidden rounded-lg border border-slate-200"
                       >
-                        <div className="border-b border-slate-200 bg-slate-50 px-4 py-2">
+                        <div className="ax-table-heading border-b border-slate-200 px-4 py-2">
                           <h4 className="text-xs font-semibold text-slate-900">
                             {isNp ? BS_MONTHS[Number(month) - 1] : BS_MONTHS_EN[Number(month) - 1]}
                           </h4>
@@ -603,12 +562,12 @@ export default function HolidaysPage() {
                             return (
                               <div
                                 key={h.id}
-                                className={`flex items-center justify-between p-3 ${h.alreadyImported ? 'bg-slate-50' : 'bg-white'}`}
+                                className={`ax-row flex items-center justify-between gap-2 p-3 ${h.alreadyImported ? 'bg-slate-50' : 'bg-white'}`}
                               >
                                 <div className="flex items-center gap-3">
                                   <div className="flex h-9 w-9 flex-col items-center justify-center rounded-lg border border-slate-200 bg-white">
                                     <span className="text-[10px] text-slate-500">
-                                      {h.bsMonth}/{h.bsDay}
+                                      {String(h.bsMonth).padStart(2,'0')}/{String(h.bsDay).padStart(2,'0')}
                                     </span>
                                   </div>
                                   <div>
@@ -651,7 +610,7 @@ export default function HolidaysPage() {
                     <button
                       onClick={importMasterHolidays}
                       disabled={importing || newHolidaysCount === 0}
-                      className="flex-1 rounded-lg bg-slate-900 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                      className="flex-1 rounded-lg ax-primary py-2 text-xs font-medium text-white transition-colors disabled:opacity-50"
                     >
                       {importing
                         ? isNp
@@ -676,10 +635,10 @@ export default function HolidaysPage() {
       {/* Add Holiday Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 p-4">
-          <div className="w-full max-w-md overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-lg">
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
               <div className="flex items-center gap-2.5">
-                <div className="rounded-lg bg-slate-100 p-1.5">
+                <div className="rounded-lg bg-teal-50 p-1.5">
                   <Plus className="h-4 w-4 text-slate-600" />
                 </div>
                 <h2 className="text-sm font-semibold text-slate-900">
@@ -695,107 +654,42 @@ export default function HolidaysPage() {
             </div>
 
             <div className="space-y-4 p-5">
+              {error && <p role="alert" className="rounded-lg bg-rose-50 p-2 text-sm text-rose-700">{error}</p>}
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-500">
-                  {isNp ? 'नाम (English)' : 'Name (English)'}{' '}
+                  {isNp ? 'नाम' : 'Holiday name'}{' '}
                   <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
-                  value={form.name}
+                  aria-label="Holiday name" value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
                 />
               </div>
+
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-500">
-                  {isNp ? 'नाम (नेपाली)' : 'Name (Nepali)'}
-                </label>
-                <input
-                  type="text"
-                  value={form.nameNepali}
-                  onChange={(e) => setForm({ ...form, nameNepali: e.target.value })}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
-                />
-              </div>
-              {/* AD date picker — selecting this auto-fills the BS fields */}
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-500">
-                  {isNp ? 'AD मिति' : 'AD date'}
-                </label>
-                <input
-                  type="date"
-                  value={form.date}
-                  onChange={(e) => {
-                    const val = e.target.value
-                    if (!val) return
-                    const [y, m, d] = val.split('-').map(Number)
-                    const bs = adToBS(new Date(y, m - 1, d))
-                    setForm({ ...form, date: val, bsYear: bs.year, bsMonth: bs.month, bsDay: bs.day })
-                  }}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
-                />
+                <label className="mb-1 block text-sm font-medium text-slate-700">{isNp ? 'मिति' : isBs ? 'Holiday date (BS)' : 'Holiday date (AD)'}</label>
+                {isBs ? <BSDatePicker value={form.date} numericBSOnly ariaLabel="Holiday date (BS)" onChange={val=>{
+                  const [y,m,d]=val.split('-').map(Number)
+                  const bs=adToBS(new Date(y,m-1,d))
+                  setForm({...form,date:val,bsYear:bs.year,bsMonth:bs.month,bsDay:bs.day})
+                }}/> : <input type="date" aria-label="Holiday date (AD)" value={form.date} onChange={e=>{
+                  const val=e.target.value
+                  if(!val)return
+                  const [y,m,d]=val.split('-').map(Number)
+                  const bs=adToBS(new Date(y,m-1,d))
+                  setForm({...form,date:val,bsYear:bs.year,bsMonth:bs.month,bsDay:bs.day})
+                }} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"/>}
               </div>
 
-              {/* BS date fields — changing these auto-fills the AD date */}
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-500">
-                    {isNp ? 'BS वर्ष' : 'BS Year'}
-                  </label>
-                  <input
-                    type="number"
-                    value={form.bsYear}
-                    onChange={(e) => {
-                      const y = Number(e.target.value)
-                      setForm({ ...form, bsYear: y, date: bsToDateStr(y, form.bsMonth, form.bsDay) })
-                    }}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-500">
-                    {isNp ? 'BS महिना' : 'BS Month'}
-                  </label>
-                  <select
-                    value={form.bsMonth}
-                    onChange={(e) => {
-                      const m = Number(e.target.value)
-                      setForm({ ...form, bsMonth: m, date: bsToDateStr(form.bsYear, m, form.bsDay) })
-                    }}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
-                  >
-                    {BS_MONTHS.map((m, i) => (
-                      <option key={i} value={i + 1}>
-                        {isNp ? m : BS_MONTHS_EN[i]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-500">
-                    {isNp ? 'BS दिन' : 'BS Day'}
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={32}
-                    value={form.bsDay}
-                    onChange={(e) => {
-                      const d = Number(e.target.value)
-                      setForm({ ...form, bsDay: d, date: bsToDateStr(form.bsYear, form.bsMonth, d) })
-                    }}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
-                  />
-                </div>
-              </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-500">
                   {isNp ? 'प्रकार' : 'Type'}
                 </label>
                 <select
-                  value={form.type}
-                  onChange={(e) => setForm({ ...form, type: e.target.value as any })}
+                  aria-label="Holiday type for new holiday" value={form.type}
+                  onChange={(e) => setForm({ ...form, type: e.target.value as Exclude<Holiday['type'], 'WORKING_DAY_OVERRIDE'> })}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
                 >
                   <option value="PUBLIC_HOLIDAY">
@@ -829,7 +723,7 @@ export default function HolidaysPage() {
                 </button>
                 <button
                   onClick={addHoliday}
-                  className="flex-1 rounded-lg bg-slate-900 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800"
+                  className="flex-1 rounded-lg ax-primary py-2 text-xs font-medium text-white transition-colors"
                 >
                   {isNp ? 'बिदा थप्नुहोस्' : 'Add holiday'}
                 </button>

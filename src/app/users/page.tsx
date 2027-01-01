@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useDebounce } from '@/hooks/useDebounce'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import NextLink from 'next/link'
 import { useAuth } from '@/contexts/auth-context'
 import { api } from '@/lib/api'
 import AdminLayout from '@/components/AdminLayout'
@@ -59,19 +60,28 @@ interface Branch {
 // ─────────────────────────────────────────────────────────────
 
 export default function UsersPage() {
-  const { user: currentUser, isLoading, language } = useAuth()
+  const { user: currentUser, isLoading, language, features,historicalReadOnly } = useAuth()
   const router = useRouter()
   const isNp = language === 'NEPALI'
 
   const [users, setUsers] = useState<UserData[]>([])
   const [searchTerm, setSearchTerm] = useState('')
-  const [roleFilter, setRoleFilter] = useState<'ALL' | 'ORG_ADMIN' | 'EMPLOYEE'>('ALL')
+  const [roleFilter, setRoleFilter] = useState<'ALL' | 'ORG_ADMIN' | 'BRANCH_ADMIN' | 'ORG_ACCOUNTANT' | 'EMPLOYEE'>('ALL')
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc')
   const [currentPage, setCurrentPage] = useState(1)
   const currentPageRef = useRef(1)
+  const listRequestSequence = useRef(0)
   const [pageSize, setPageSize] = useState(10)
   const [total, setTotal] = useState(0)
+  const summaryScope = currentUser && ['ORG_ADMIN', 'BRANCH_ADMIN'].includes(currentUser.role)
+    ? [currentUser.id, currentUser.organizationId, currentUser.role, currentUser.branchId].join(':')
+    : ''
+  const summarySequence = useRef(0)
+  const [summary, setSummary] = useState<{
+    scope: string; total: number; employees: number; admins: number; accountants: number; active: number
+  } | null>(null)
+  const [summaryFailedScope, setSummaryFailedScope] = useState('')
   const debouncedSearch = useDebounce(searchTerm, 400)
   const [showModal, setShowModal] = useState(false)
   const [docUserId, setDocUserId] = useState<string | null>(null)
@@ -80,6 +90,7 @@ export default function UsersPage() {
   const [success, setSuccess] = useState('')
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [listError, setListError] = useState('')
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null)
   const [empCap, setEmpCap] = useState<{ current: number; max: number | null } | null>(null)
   const [modalMode, setModalMode] = useState<'create' | 'existing'>('create')
@@ -134,9 +145,11 @@ export default function UsersPage() {
   const isMultiBranch = branches.length > 1
 
   const loadUsers = useCallback(async (page: number) => {
+    const request = ++listRequestSequence.current
     currentPageRef.current = page
     setCurrentPage(page)
     setLoading(true)
+    setListError('')
     const q = new URLSearchParams({
       limit: String(pageSize),
       offset: String((page - 1) * pageSize),
@@ -146,20 +159,28 @@ export default function UsersPage() {
     if (roleFilter !== 'ALL') q.set('role', roleFilter)
     if (statusFilter !== 'ALL') q.set('status', statusFilter)
     const res = await api.get('/api/v1/users?' + q)
+    if (request !== listRequestSequence.current) return
     if (res.data) {
       const d = res.data as { users: UserData[]; total: number }
       setUsers(d.users.filter((u) => u.role !== 'SUPER_ADMIN'))
       setTotal(d.total)
       setLastRefreshed(new Date())
+    } else {
+      setUsers([])
+      setTotal(0)
+      setListError(res.error?.message ?? 'Could not load employees.')
     }
+    setLoading(false)
     if (currentUser?.role === 'ORG_ADMIN') {
       const subRes = await api.get('/api/v1/org-settings/subscription')
+      if (request !== listRequestSequence.current) return
       if (subRes.data) {
         const d = subRes.data as any
         setEmpCap({ current: d?.currentEmployeeCount || 0, max: d?.plan?.maxEmployees ?? null })
       }
     }
     const branchRes = await api.get('/api/v1/branches')
+    if (request !== listRequestSequence.current) return
     if (!branchRes.error && Array.isArray(branchRes.data)) {
       setBranches(branchRes.data as Branch[])
     }
@@ -169,6 +190,47 @@ export default function UsersPage() {
   useEffect(() => {
     if (currentUser?.role === 'ORG_ADMIN' || currentUser?.role === 'BRANCH_ADMIN') loadUsers(1)
   }, [currentUser, loadUsers])
+
+  // Count all members in the current authorized scope, independently of table filters
+  // and pagination. Request only one row per count rather than downloading the directory.
+  const loadSummary = useCallback(async () => {
+    const request = ++summarySequence.current
+    if (!summaryScope) return
+    setSummary(null)
+    setSummaryFailedScope('')
+    const queries = ['', '&role=EMPLOYEE', '&role=ORG_ADMIN', '&role=BRANCH_ADMIN', '&role=ORG_ACCOUNTANT', '&status=ACTIVE']
+    const responses = await Promise.all(queries.map(q => api.get('/api/v1/users?limit=1&offset=0' + q)))
+    if (request !== summarySequence.current) return
+    const counts = responses.map(res => (res.data as { total?: number } | undefined)?.total)
+    if (counts.some(n => typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0)) {
+      setSummaryFailedScope(summaryScope)
+      return
+    }
+    const [total, employees, orgAdmins, branchAdmins, accountants, active] = counts as number[]
+    if (employees + orgAdmins + branchAdmins + accountants !== total || active > total) {
+      setSummaryFailedScope(summaryScope)
+      return
+    }
+    setSummary({ scope: summaryScope, total, employees, admins: orgAdmins + branchAdmins, accountants, active })
+  }, [summaryScope])
+
+  useEffect(() => {
+    void loadSummary()
+    return () => { summarySequence.current++ }
+  }, [loadSummary])
+
+  const refreshDirectory = () => {
+    void loadUsers(currentPageRef.current)
+    void loadSummary()
+  }
+  const visibleSummary = summary?.scope === summaryScope ? summary : null
+  const summaryMetrics = visibleSummary ? [
+    { value: visibleSummary.total, label: isNp ? 'जम्मा सदस्य' : visibleSummary.total === 1 ? 'team member' : 'team members' },
+    { value: visibleSummary.employees, label: isNp ? 'कर्मचारी' : visibleSummary.employees === 1 ? 'employee' : 'employees' },
+    { value: visibleSummary.admins, label: isNp ? 'प्रशासक' : visibleSummary.admins === 1 ? 'admin' : 'admins' },
+    ...(visibleSummary.accountants > 0 ? [{ value: visibleSummary.accountants, label: isNp ? 'लेखापाल' : visibleSummary.accountants === 1 ? 'accountant' : 'accountants' }] : []),
+    { value: visibleSummary.active, label: isNp ? 'सक्रिय' : 'active' },
+  ] : []
 
   // All filters are server-side; loadUsers is recreated when any filter changes → resets to page 1
   const totalPages = Math.ceil(total / pageSize)
@@ -247,9 +309,9 @@ export default function UsersPage() {
           setError(res.error.message)
         }
       } else {
-        setSuccess(isNp ? 'प्रयोगकर्ता अपडेट गरियो' : 'User updated')
+        setSuccess(isNp ? 'कर्मचारी अपडेट गरियो' : 'Employee updated')
         setShowModal(false)
-        loadUsers(currentPageRef.current)
+        refreshDirectory()
         setTimeout(() => setSuccess(''), 3000)
       }
     } else {
@@ -289,7 +351,7 @@ export default function UsersPage() {
         }
       } else {
         setShowModal(false)
-        loadUsers(currentPageRef.current)
+        refreshDirectory()
         setSuccess(isNp ? 'प्रयोगकर्ता सिर्जना गरियो' : 'User created')
         setTimeout(() => setSuccess(''), 3000)
       }
@@ -313,7 +375,7 @@ export default function UsersPage() {
     } else {
       const result = res.data as any
       setShowModal(false)
-      loadUsers(currentPageRef.current)
+      refreshDirectory()
       setSuccess(
         result?.reactivated
           ? isNp
@@ -330,11 +392,12 @@ export default function UsersPage() {
 
   const toggleStatus = async (u: UserData) => {
     const isActive = u.status === 'ACTIVE' || u.isActive
+    if(!window.confirm(`${isActive?'Deactivate':'Activate'} ${u.firstName} ${u.lastName}?`)) return
     const res = await api.patch('/api/v1/users/' + u.id + '/status', { isActive: !isActive })
     if (res.error) {
       setError(res.error.message)
     } else {
-      loadUsers(currentPageRef.current)
+      refreshDirectory()
     }
   }
 
@@ -354,7 +417,7 @@ export default function UsersPage() {
       setError(res.error.message)
     } else {
       setSuccess(isNp ? 'संगठनबाट हटाइयो' : 'Removed from organization')
-      loadUsers(currentPageRef.current)
+      refreshDirectory()
       setTimeout(() => setSuccess(''), 3000)
     }
   }
@@ -369,21 +432,14 @@ export default function UsersPage() {
 
   if (!currentUser) return null
 
-  const stats = {
-    total,
-    active:    users.filter((u) => u.status === 'ACTIVE' || u.isActive).length,
-    admins:    users.filter((u) => u.role === 'ORG_ADMIN').length,
-    employees: users.filter((u) => u.role === 'EMPLOYEE').length,
-  }
-
   return (
     <AdminLayout>
-      <div className="space-y-6">
+      <div className="space-y-4">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-              {isNp ? 'प्रयोगकर्ता व्यवस्थापन' : 'User management'}
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900">
+              {isNp ? 'कर्मचारी व्यवस्थापन' : 'Employee management'}
             </h1>
             <p className="mt-1 text-sm text-slate-500">
               {isNp ? 'कर्मचारी र प्रशासकहरू व्यवस्थापन' : 'Manage employees and administrators'}
@@ -391,7 +447,7 @@ export default function UsersPage() {
           </div>
           <div className="flex items-center gap-3">
             {lastRefreshed && (
-              <span className="text-xs text-slate-400">
+              <span className="hidden text-xs text-slate-500 sm:inline">
                 {isNp ? 'पछिल्लो अपडेट:' : 'Updated'}{' '}
                 {lastRefreshed.toLocaleTimeString([], {
                   hour: '2-digit',
@@ -401,7 +457,7 @@ export default function UsersPage() {
               </span>
             )}
             <button
-              onClick={() => loadUsers(currentPageRef.current)}
+              onClick={refreshDirectory}
               disabled={loading}
               className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -446,60 +502,26 @@ export default function UsersPage() {
           </div>
         )}
 
-        {/* Stats */}
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {[
-            {
-              label: isNp ? 'जम्मा' : 'Total',
-              value: stats.total,
-              icon: Users,
-              bg: 'bg-slate-50',
-              iconColor: 'text-slate-600',
-            },
-            {
-              label: isNp ? 'सक्रिय' : 'Active',
-              value: stats.active,
-              icon: UserCheck,
-              bg: 'bg-emerald-50',
-              iconColor: 'text-emerald-600',
-            },
-            {
-              label: isNp ? 'प्रशासक' : 'Admins',
-              value: stats.admins,
-              icon: Shield,
-              bg: 'bg-slate-100',
-              iconColor: 'text-slate-900',
-            },
-            {
-              label: isNp ? 'कर्मचारी' : 'Employees',
-              value: stats.employees,
-              icon: User,
-              bg: 'bg-blue-50',
-              iconColor: 'text-blue-600',
-            },
-          ].map((s) => (
-            <div key={s.label} className="rounded-xl border border-slate-200 bg-white p-4">
-              <div className={`inline-flex rounded-lg p-2 ${s.bg} mb-3`}>
-                <s.icon className={`h-4 w-4 ${s.iconColor}`} />
-              </div>
-              <div className="text-xl font-semibold tracking-tight text-slate-900">{s.value}</div>
-              <div className="mt-0.5 text-xs text-slate-500">{s.label}</div>
-            </div>
-          ))}
-        </div>
-
         {/* Search + Filters */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+        <section className="min-w-0 rounded-xl border border-slate-200 bg-white">
+        <div className="border-b border-slate-200 p-4">
+          <div className="flex flex-wrap justify-between gap-3 md:items-center">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">
-                {isNp ? 'प्रयोगकर्ता सूची' : 'User list'}
+              <h2 className="text-lg font-semibold text-slate-900">
+                {isNp ? 'कर्मचारी सूची' : 'Employee list'} <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-sm font-semibold text-slate-600">{loading||listError?'—':total}</span>
               </h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                {isNp ? 'सबै प्रयोगकर्ताहरूको सूची' : 'All users in your organization'}
-              </p>
+              <div aria-label={isNp ? 'कर्मचारी सारांश' : 'Employee summary'} aria-live="polite" className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-slate-600">
+                {visibleSummary ? summaryMetrics.map((metric, index) => (
+                  <span key={metric.label} className="inline-flex items-center gap-2.5 whitespace-nowrap">
+                    {index > 0 && <span aria-hidden="true" className="text-slate-300">·</span>}
+                    <span><strong className="font-semibold text-slate-900 tabular-nums">{metric.value}</strong> {metric.label}</span>
+                  </span>
+                )) : <span className="text-xs text-slate-500">{summaryFailedScope === summaryScope
+                  ? (isNp ? 'सारांश उपलब्ध छैन। रिफ्रेश गर्नुहोस्।' : 'Summary unavailable. Refresh to retry.')
+                  : (isNp ? 'सारांश लोड हुँदैछ…' : 'Loading employee summary…')}</span>}
+              </div>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               {empCap && empCap.max !== null && (
                 <span
                   className={
@@ -514,7 +536,7 @@ export default function UsersPage() {
                   {empCap.current}/{empCap.max} {isNp ? 'कर्मचारी' : 'employees'}
                 </span>
               )}
-              <div className="relative">
+              {features.roster && features.fileDownload && features.downloadReports && <div className="relative">
                 <button
                   onClick={() => setShowRosterMenu(!showRosterMenu)}
                   className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
@@ -576,24 +598,24 @@ export default function UsersPage() {
                           setError(isNp ? 'रोस्टर बनाउन सकिएन' : 'Could not generate roster')
                         }
                       }}
-                      className="w-full rounded-lg bg-slate-900 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800"
+                      className="w-full rounded-lg ax-primary py-2 text-xs font-medium text-white transition-colors"
                     >
                       {isNp ? 'PDF डाउनलोड' : 'Download PDF'}
                     </button>
                   </div>
                 )}
-              </div>
+              </div>}
               <button
                 onClick={openCreate}
-                disabled={empCap !== null && empCap.max !== null && empCap.current >= empCap.max}
-                className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                disabled={historicalReadOnly || (empCap !== null && empCap.max !== null && empCap.current >= empCap.max)}
+                className="flex items-center gap-1.5 rounded-lg ax-primary px-4 py-2 text-xs font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <UserPlus className="h-3.5 w-3.5" />
-                {isNp ? 'नयाँ प्रयोगकर्ता' : 'New user'}
+                {isNp ? 'नयाँ कर्मचारी' : 'New employee'}
               </button>
             </div>
           </div>
-          <div className="mt-4 flex flex-col gap-3 md:flex-row">
+          <div className="mt-3 flex flex-col gap-2 md:flex-row">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
@@ -608,6 +630,7 @@ export default function UsersPage() {
               />
             </div>
             <select
+              aria-label="Filter by role"
               value={roleFilter}
               onChange={(e) => {
                 setRoleFilter(e.target.value as any)
@@ -617,10 +640,12 @@ export default function UsersPage() {
             >
               <option value="ALL">{isNp ? 'सबै भूमिका' : 'All roles'}</option>
               <option value="ORG_ADMIN">{isNp ? 'प्रशासक' : 'Admin'}</option>
+              <option value="BRANCH_ADMIN">{isNp ? 'शाखा प्रशासक' : 'Branch admin'}</option>
               <option value="ORG_ACCOUNTANT">{isNp ? 'लेखापाल' : 'Accountant'}</option>
               <option value="EMPLOYEE">{isNp ? 'कर्मचारी' : 'Employee'}</option>
             </select>
             <select
+              aria-label="Filter by status"
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value as any)
@@ -636,38 +661,32 @@ export default function UsersPage() {
         </div>
 
         {/* Users Table */}
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+          {listError && <div role="alert" className="p-4 text-sm text-rose-700">Could not load employees. <button onClick={refreshDirectory} className="font-semibold underline">Retry</button></div>}
           <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
+            <table className="w-full min-w-[620px]">
+              <thead className="ax-table-heading">
                 <tr className="border-b border-slate-100 bg-slate-50/50">
-                  <th
-                    className="cursor-pointer select-none px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400 hover:text-slate-600"
-                    onClick={() => { setSortDir(d => d === 'asc' ? 'desc' : 'asc'); setCurrentPage(1) }}
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      {isNp ? 'कर्मचारी' : 'Employee'}
-                      <span className="text-slate-400">{sortDir === 'asc' ? '↑' : '↓'}</span>
-                    </span>
+                  <th scope="col" aria-sort={sortDir==='asc'?'ascending':'descending'} className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
+                    <button type="button" className="inline-flex items-center gap-1 hover:text-teal-700" onClick={()=>{setSortDir(d=>d==='asc'?'desc':'asc');setCurrentPage(1)}}>{isNp?'कर्मचारी':'Employee'} <span aria-hidden="true">{sortDir==='asc'?'↑':'↓'}</span></button>
                   </th>
-                  <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
+                  <th className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
                     {isNp ? 'इमेल' : 'Email'}
                   </th>
-                  <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
+                  <th className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
                     {isNp ? 'भूमिका' : 'Role'}
                   </th>
-                  <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
+                  <th className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
                     {isNp ? 'स्थिति' : 'Status'}
                   </th>
                   {isMultiBranch && (
-                    <th className="hidden px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400 md:table-cell">
+                    <th className="hidden px-4 py-2.5 text-left text-sm font-semibold text-slate-600 md:table-cell">
                       {isNp ? 'शाखा' : 'Branch'}
                     </th>
                   )}
-                  <th className="hidden px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400 lg:table-cell">
+                  <th className="hidden px-4 py-2.5 text-left text-sm font-semibold text-slate-600 lg:table-cell">
                     {isNp ? 'शिफ्ट' : 'Shift'}
                   </th>
-                  <th className="px-5 py-3 text-right text-xs font-medium uppercase tracking-wider text-slate-400">
+                  <th className="px-4 py-2.5 text-right text-sm font-semibold text-slate-600">
                     {isNp ? 'कार्य' : 'Actions'}
                   </th>
                 </tr>
@@ -676,8 +695,8 @@ export default function UsersPage() {
                 {users.map((u) => {
                   const isActive = u.status === 'ACTIVE' || u.isActive
                   return (
-                    <tr key={u.id} className="group transition-colors hover:bg-slate-50/50">
-                      <td className="px-5 py-3">
+                    <tr key={u.id} onClick={event=>{if(!(event.target as HTMLElement).closest('a,button,input,select,textarea,[role="button"]'))router.push(`/users/${u.id}`)}} className="group cursor-pointer transition-colors hover:bg-[#e3f2ee] focus-within:bg-[#e3f2ee]">
+                      <td className="px-4 py-2.5">
                         <div className="flex items-center gap-2.5">
                           <div className="flex h-7 w-7 items-center justify-center rounded-md bg-slate-100">
                             <span className="text-xs font-medium text-slate-700">
@@ -686,18 +705,13 @@ export default function UsersPage() {
                             </span>
                           </div>
                           <div>
-                            <div
-                              className="cursor-pointer text-sm font-medium text-slate-900 transition-colors hover:text-blue-600"
-                              onClick={() => router.push(`/users/${u.id}`)}
-                            >
-                              {u.firstName} {u.lastName}
-                            </div>
-                            <div className="text-xs text-slate-400">{u.employeeId}</div>
+                            <NextLink href={`/users/${u.id}`} className="text-base font-semibold text-slate-900 hover:text-teal-800 focus-visible:underline">{u.firstName} {u.lastName}</NextLink>
+                            <div className="text-xs text-slate-500">{u.employeeId}</div>
                           </div>
                         </div>
                       </td>
-                      <td className="px-5 py-3 text-sm text-slate-600">{u.email}</td>
-                      <td className="px-5 py-3">
+                      <td className="px-4 py-2.5 text-sm text-slate-600">{u.email}</td>
+                      <td className="px-4 py-2.5">
                         <span
                           className={
                             u.role === 'ORG_ADMIN'
@@ -726,10 +740,12 @@ export default function UsersPage() {
                                   : 'Employee'}
                         </span>
                       </td>
-                      <td className="px-5 py-3">
+                      <td className="px-4 py-2.5">
                         <button
+                          disabled={historicalReadOnly}
                           onClick={() => toggleStatus(u)}
-                          className="flex items-center gap-1.5"
+                          className="flex items-center gap-1.5 rounded-md px-1 py-1 hover:bg-white/80"
+                          aria-label={`${isActive?'Deactivate':'Activate'} ${u.firstName} ${u.lastName}`}
                         >
                           <span
                             className={`inline-block h-1.5 w-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-rose-500'}`}
@@ -748,7 +764,7 @@ export default function UsersPage() {
                         </button>
                       </td>
                       {isMultiBranch && (
-                        <td className="hidden px-5 py-3 md:table-cell">
+                        <td className="hidden px-4 py-2.5 md:table-cell">
                           {u.branchId && branchById[u.branchId] ? (
                             <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
                               <Building2 className="h-3 w-3" />
@@ -759,7 +775,7 @@ export default function UsersPage() {
                           )}
                         </td>
                       )}
-                      <td className="hidden px-5 py-3 lg:table-cell">
+                      <td className="hidden px-4 py-2.5 lg:table-cell">
                         {u.shiftStartTime && u.shiftEndTime ? (
                           <span className="inline-flex items-center rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-700">
                             {u.shiftStartTime} - {u.shiftEndTime}
@@ -770,26 +786,21 @@ export default function UsersPage() {
                           </span>
                         )}
                       </td>
-                      <td className="px-5 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                      <td className="px-4 py-2.5 text-right">
+                        <div className="flex items-center justify-end gap-1">
                           <button
+                            disabled={historicalReadOnly}
                             onClick={() => openEdit(u)}
-                            className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-                            title={isNp ? 'सम्पादन' : 'Edit'}
+                            className="rounded-md p-1.5 text-slate-600 transition-colors hover:bg-white hover:text-teal-800"
+                            title={isNp ? 'सम्पादन' : 'Edit'} aria-label={`Edit ${u.firstName} ${u.lastName}`}
                           >
                             <Edit className="h-3.5 w-3.5" />
                           </button>
                           <button
-                            onClick={() => router.push(`/users/${u.id}`)}
-                            className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-                            title={isNp ? 'कागजात' : 'Documents'}
-                          >
-                            <FileText className="h-3.5 w-3.5" />
-                          </button>
-                          <button
+                            disabled={historicalReadOnly}
                             onClick={() => removeUser(u)}
                             className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                            title={isNp ? 'संगठनबाट हटाउनुहोस्' : 'Remove'}
+                            title={isNp ? 'संगठनबाट हटाउनुहोस्' : 'Remove'} aria-label={`Remove ${u.firstName} ${u.lastName}`}
                           >
                             <UserMinus className="h-3.5 w-3.5" />
                           </button>
@@ -798,19 +809,19 @@ export default function UsersPage() {
                     </tr>
                   )
                 })}
-                {users.length === 0 && (
+                {users.length === 0 && !listError && (
                   <tr>
                     <td colSpan={7} className="px-5 py-16 text-center">
                       <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100">
                         <Users className="h-6 w-6 text-slate-400" />
                       </div>
                       <p className="mb-1 text-sm font-medium text-slate-900">
-                        {isNp ? 'कुनै प्रयोगकर्ता भेटिएन' : 'No users found'}
+                        {loading?(isNp?'लोड हुँदैछ':'Loading employees…'):(isNp?'कुनै कर्मचारी भेटिएन':'No employees found')}
                       </p>
                       <p className="text-xs text-slate-500">
                         {isNp
-                          ? 'नयाँ प्रयोगकर्ता थप्न माथिको बटन प्रयोग गर्नुहोस्'
-                          : 'Add a new user to get started'}
+                          ? 'नयाँ कर्मचारी थप्न माथिको बटन प्रयोग गर्नुहोस्'
+                          : (searchTerm||roleFilter!=='ALL'||statusFilter!=='ALL'?'Try a different search or filter.':'Add a new employee to get started')}
                       </p>
                     </td>
                   </tr>
@@ -887,7 +898,7 @@ export default function UsersPage() {
               </div>
             )}
           </div>
-        </div>
+        </section>
       </div>
 
       <EmployeeDetailModal
@@ -914,11 +925,11 @@ export default function UsersPage() {
                   <h2 className="text-sm font-semibold text-slate-900">
                     {editingUser
                       ? isNp
-                        ? 'प्रयोगकर्ता सम्पादन'
-                        : 'Edit user'
+                        ? 'कर्मचारी सम्पादन'
+                        : 'Edit employee'
                       : isNp
-                        ? 'प्रयोगकर्ता थप्नुहोस्'
-                        : 'Add user'}
+                        ? 'कर्मचारी थप्नुहोस्'
+                        : 'Add employee'}
                   </h2>
                   {!editingUser && (
                     <p className="mt-0.5 text-xs text-slate-400">
@@ -1228,7 +1239,7 @@ export default function UsersPage() {
                     <button
                       onClick={handleSubmit}
                       disabled={saving}
-                      className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                      className="flex flex-1 items-center justify-center gap-2 rounded-lg ax-primary py-2 text-xs font-medium text-white transition-colors disabled:opacity-50"
                     >
                       <Save className="h-3.5 w-3.5" />
                       {saving
@@ -1454,7 +1465,7 @@ export default function UsersPage() {
                     <button
                       onClick={handleAddExisting}
                       disabled={saving || existingFormData.platformId.length !== 8}
-                      className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                      className="flex flex-1 items-center justify-center gap-2 rounded-lg ax-primary py-2 text-xs font-medium text-white transition-colors disabled:opacity-50"
                     >
                       <Link className="h-3.5 w-3.5" />
                       {saving

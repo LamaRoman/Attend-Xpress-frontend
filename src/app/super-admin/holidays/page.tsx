@@ -1,4 +1,5 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
@@ -91,21 +92,9 @@ const StatCard = ({
   sublabel?: string
   color: string
 }) => (
-  <div className="rounded-2xl border border-slate-200 bg-white p-6 transition-all hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-lg">
-    <div className="mb-4 flex items-start justify-between">
-      <div
-        className={`rounded-xl bg-gradient-to-br p-3 ${color} shadow-lg shadow-${color.split(' ')[1]}/20`}
-      >
-        <Icon className="h-5 w-5 text-white" iconNode={[]} />
-      </div>
-      {sublabel && (
-        <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-400">
-          {sublabel}
-        </span>
-      )}
-    </div>
-    <p className="mb-1 text-sm font-medium text-slate-600">{label}</p>
-    <p className="text-2xl font-bold tracking-tight text-slate-900">{value}</p>
+  <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3">
+    <div className={`shrink-0 rounded-lg bg-gradient-to-br p-2 ${color}`}><Icon className="h-5 w-5 text-white" iconNode={[]} /></div>
+    <div className="min-w-0 flex-1"><p className="text-sm font-semibold leading-5 text-slate-600">{label}</p><p className="text-2xl font-semibold leading-8 tabular-nums text-slate-900">{value}</p>{sublabel&&<p className="text-xs text-slate-500">{sublabel}</p>}</div>
   </div>
 )
 
@@ -142,7 +131,6 @@ const HolidayCard = ({
               <div className="flex items-start justify-between">
                 <div>
                   <h4 className="text-base font-semibold text-slate-900">{holiday.name}</h4>
-                  <p className="mt-0.5 text-sm text-slate-500">{holiday.nameNepali}</p>
                 </div>
                 <button
                   onClick={() => setIsExpanded(!isExpanded)}
@@ -256,7 +244,6 @@ export default function SuperAdminHolidaysPage() {
 
   const [createForm, setCreateForm] = useState({
     name: '',
-    nameNepali: '',
     bsYear: 2082,
     bsMonth: 1,
     bsDay: 1,
@@ -319,7 +306,6 @@ export default function SuperAdminHolidaysPage() {
       setShowCreateModal(false)
       setCreateForm({
         name: '',
-        nameNepali: '',
         bsYear: selectedYear,
         bsMonth: 1,
         bsDay: 1,
@@ -365,8 +351,7 @@ export default function SuperAdminHolidaysPage() {
     const searchLower = searchTerm.toLowerCase()
     const matchesSearch =
       !searchTerm ||
-      holiday.name.toLowerCase().includes(searchLower) ||
-      holiday.nameNepali.toLowerCase().includes(searchLower)
+      holiday.name.toLowerCase().includes(searchLower)
 
     const matchesType = filterType === 'ALL' || holiday.type === filterType
     const matchesStatus =
@@ -411,60 +396,9 @@ export default function SuperAdminHolidaysPage() {
   if (!user || !isSuperAdmin) return null
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-100">
-      {/* Header */}
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/80 backdrop-blur-xl">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between">
-            <div className="flex items-center gap-4">
-              <button
-                onClick={() => router.push('/super-admin')}
-                className="rounded-xl p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-              >
-                <ChevronLeft className="h-5 w-5" />
-              </button>
-              <div className="flex items-center gap-3">
-                <div className="relative">
-                  <div className="absolute inset-0 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 opacity-20 blur" />
-                  <div className="relative rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 p-2.5 shadow-lg">
-                    <Calendar className="h-5 w-5 text-white" />
-                  </div>
-                </div>
-                <div>
-                  <h1 className="bg-gradient-to-r from-slate-900 to-slate-700 bg-clip-text text-base font-semibold text-transparent">
-                    Master Holidays
-                  </h1>
-                  <p className="text-xs text-slate-500">
-                    Manage national holidays for all organizations
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-4">
-              {lastRefreshed && (
-                <div className="flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs text-slate-400">
-                  <Clock className="h-3.5 w-3.5" />
-                  <span>Last sync {lastRefreshed.toLocaleTimeString()}</span>
-                </div>
-              )}
-              <div className="flex items-center gap-2 border-l border-slate-200 pl-2">
-                <div className="text-right">
-                  <p className="text-xs font-medium text-slate-900">{user.email}</p>
-                  <p className="text-[10px] text-slate-400">Super Admin</p>
-                </div>
-                <button
-                  onClick={logout}
-                  className="rounded-xl p-2 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                >
-                  <LogOut className="h-5 w-5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[#f4f7fa]">
+      <div className="mx-auto max-w-7xl space-y-6 px-4 py-7 sm:px-6 lg:px-8">
+        <PageHeader eyebrow="Platform settings" title="Master holidays" description="Set the national holiday calendar for all organizations." actions={lastRefreshed?<span className="text-sm text-slate-600">Updated {lastRefreshed.toLocaleTimeString()}</span>:undefined}/>
         {/* Alerts */}
         {error && (
           <div className="mb-6 flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 p-4 shadow-sm">
@@ -524,9 +458,9 @@ export default function SuperAdminHolidaysPage() {
         </div>
 
         {/* Quick Actions */}
-        <div className="relative mb-8 overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 p-8 shadow-xl">
+        <div className="relative mb-8 overflow-hidden rounded-2xl bg-[#0f5f59] p-8 shadow-xl">
           <div className="bg-grid-white/[0.02] absolute inset-0 bg-[size:50px_50px]" />
-          <div className="absolute -right-24 -top-24 h-96 w-96 rounded-full bg-gradient-to-br from-cyan-500/20 to-blue-500/20 blur-3xl" />
+          <div className="absolute -right-24 -top-24 h-96 w-96 rounded-full bg-gradient-to-br from-teal-500/15 to-teal-500/5 blur-3xl" />
 
           <div className="relative flex items-center justify-between">
             <div className="space-y-2">
@@ -588,7 +522,7 @@ export default function SuperAdminHolidaysPage() {
             </div>
             <button
               onClick={() => setShowCreateModal(true)}
-              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-slate-900 to-slate-800 px-5 py-2.5 font-semibold text-white shadow-lg shadow-slate-900/20 transition-all hover:from-slate-800 hover:to-slate-700"
+              className="flex items-center gap-2 rounded-xl ax-primary px-5 py-2.5 font-semibold text-white shadow-lg shadow-slate-900/20 transition-all"
             >
               <Plus className="h-4 w-4" />
               Add Holiday
@@ -687,7 +621,7 @@ export default function SuperAdminHolidaysPage() {
               <div className="flex items-center justify-center gap-3">
                 <button
                   onClick={() => handleSyncYear(selectedYear)}
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-slate-900 to-slate-800 px-6 py-3 font-semibold text-white shadow-lg transition-all hover:from-slate-800 hover:to-slate-700"
+                  className="inline-flex items-center gap-2 rounded-xl ax-primary px-6 py-3 font-semibold text-white shadow-lg transition-all"
                 >
                   <RefreshCw className="h-4 w-4" />
                   Sync Holidays
@@ -718,20 +652,17 @@ export default function SuperAdminHolidaysPage() {
                     className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all hover:border-slate-300"
                   >
                     {/* Month Header */}
-                    <div
-                      className="flex cursor-pointer items-center justify-between border-b border-slate-200 bg-gradient-to-r from-slate-50 to-white px-5 py-4"
+                    <button type="button" aria-expanded={isExpanded}
+                      className="ax-row flex w-full items-center justify-between border-b border-slate-200 bg-white px-5 py-5 text-left"
                       onClick={() => setExpandedMonth(isExpanded ? null : month)}
                     >
                       <div className="flex items-center gap-4">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-slate-800 to-slate-700 shadow-lg">
-                          <span className="text-lg font-bold text-white">{month}</span>
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-800">
+                          <span className="text-lg font-bold text-teal-800">{month}</span>
                         </div>
                         <div>
                           <h3 className="text-base font-semibold text-slate-900">
                             {MONTH_NAMES_EN[month]}
-                            <span className="ml-2 text-sm font-normal text-slate-400">
-                              {MONTH_NAMES_NP[month]}
-                            </span>
                           </h3>
                           <p className="mt-0.5 text-xs text-slate-500">
                             {monthHolidays.length} holidays • {activeCount} active
@@ -748,7 +679,7 @@ export default function SuperAdminHolidaysPage() {
                           className={`h-5 w-5 text-slate-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
                         />
                       </div>
-                    </div>
+                    </button>
 
                     {/* Holiday Cards */}
                     {isExpanded && (
@@ -774,7 +705,7 @@ export default function SuperAdminHolidaysPage() {
       {showCreateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
           <div className="animate-in slide-in-from-bottom-4 w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl duration-300">
-            <div className="relative bg-gradient-to-r from-slate-900 to-slate-800 p-6">
+            <div className="relative bg-[#0f5f59] p-6">
               <div className="bg-grid-white/[0.02] absolute inset-0 bg-[size:50px_50px]" />
               <div className="relative flex items-center justify-between">
                 <div className="flex items-center gap-3">
@@ -800,7 +731,7 @@ export default function SuperAdminHolidaysPage() {
             <div className="max-h-[70vh] space-y-5 overflow-y-auto p-6">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-500">
-                  Holiday Name (English) <span className="text-rose-500">*</span>
+                  Holiday Name <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -811,18 +742,7 @@ export default function SuperAdminHolidaysPage() {
                 />
               </div>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-500">
-                  Holiday Name (Nepali)
-                </label>
-                <input
-                  type="text"
-                  value={createForm.nameNepali}
-                  onChange={(e) => setCreateForm({ ...createForm, nameNepali: e.target.value })}
-                  placeholder="नयाँ वर्ष"
-                  className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
-                />
-              </div>
+
 
               <div className="grid grid-cols-3 gap-4">
                 <div>
@@ -928,7 +848,7 @@ export default function SuperAdminHolidaysPage() {
                 <button
                   onClick={handleCreateHoliday}
                   disabled={loading}
-                  className="flex-1 rounded-xl bg-gradient-to-r from-slate-900 to-slate-800 py-2.5 text-sm font-medium text-white shadow-lg transition-all hover:from-slate-800 hover:to-slate-700 disabled:opacity-50"
+                  className="flex-1 rounded-xl ax-primary py-2.5 text-sm font-medium text-white shadow-lg transition-all disabled:opacity-50"
                 >
                   {loading ? (
                     <div className="flex items-center justify-center gap-2">

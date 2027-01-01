@@ -1,4 +1,5 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
@@ -12,7 +13,6 @@ import {
   ArrowLeft,
   LogOut,
   Settings,
-  Globe,
   Calendar,
   Building,
   Mail,
@@ -23,7 +23,6 @@ import {
   AlertCircle,
   Shield,
   X,
-  Languages,
   RefreshCw,
   Check,
   LocateFixed,
@@ -42,7 +41,6 @@ interface OrgSettings {
   phone: string | null
   address: string | null
   calendarMode: 'NEPALI' | 'ENGLISH'
-  language: 'NEPALI' | 'ENGLISH'
   isActive: boolean
 }
 
@@ -53,6 +51,7 @@ function OrgSettingsPageInner() {
 
   const [settings, setSettings] = useState<OrgSettings | null>(null)
   const [saving, setSaving] = useState(false)
+  const [settingsTab, setSettingsTab] = useState<'general' | 'attendance' | 'location' | 'policies' | 'documents'>('general')
 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -64,7 +63,6 @@ function OrgSettingsPageInner() {
     email: '',
     phone: '',
     address: '',
-    language: 'NEPALI' as 'NEPALI' | 'ENGLISH',
     calendarMode: 'NEPALI' as 'NEPALI' | 'ENGLISH',
     geofenceEnabled: false,
     officeLat: '',
@@ -103,7 +101,6 @@ function OrgSettingsPageInner() {
         email: data.email || '',
         phone: data.phone || '',
         address: data.address || '',
-        language: data.language,
         calendarMode: data.calendarMode,
         geofenceEnabled: data.geofenceEnabled || false,
         attendanceMode: data.attendanceMode || 'QR_ONLY',
@@ -142,7 +139,13 @@ function OrgSettingsPageInner() {
     if (user && isAdmin) loadSettings()
   }, [user, isAdmin, loadSettings])
 
+  useEffect(() => {
+    if ((settingsTab === 'policies' && !features.leave && !features.payroll) ||
+        (settingsTab === 'documents' && !features.documentUpload)) setSettingsTab('general')
+  }, [settingsTab, features.leave, features.payroll, features.documentUpload])
+
   const handleSave = async () => {
+    if (!settings || loading || saving) return
     setSaving(true)
     setError('')
 
@@ -151,7 +154,6 @@ function OrgSettingsPageInner() {
       email: formData.email,
       phone: formData.phone,
       address: formData.address,
-      language: formData.language,
       calendarMode: formData.calendarMode,
       geofenceEnabled: formData.geofenceEnabled,
       attendanceMode: formData.attendanceMode,
@@ -186,7 +188,6 @@ function OrgSettingsPageInner() {
         email: updated.email || '',
         phone: updated.phone || '',
         address: updated.address || '',
-        language: updated.language,
         calendarMode: updated.calendarMode,
         geofenceEnabled: updated.geofenceEnabled || false,
         attendanceMode: updated.attendanceMode || 'QR_ONLY',
@@ -247,60 +248,8 @@ function OrgSettingsPageInner() {
 
   return (
     <AdminLayout>
-      {/* Header */}
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between">
-            <div className="flex items-center gap-4">
-              <button
-                onClick={() => router.push('/admin')}
-                className="rounded-lg p-2 transition-colors hover:bg-slate-100"
-              >
-                <ArrowLeft className="h-5 w-5 text-slate-600" />
-              </button>
-              <div className="flex items-center gap-3">
-                <div className="rounded-lg bg-slate-900 p-2">
-                  <Settings className="h-5 w-5 text-white" />
-                </div>
-                <div>
-                  <h1 className="text-base font-semibold text-slate-900">
-                    {isNepali ? 'संगठन सेटिङ्स' : 'Organization settings'}
-                  </h1>
-                  <p className="text-sm text-slate-500">{settings?.name}</p>
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              {lastRefreshed && (
-                <span className="text-xs text-slate-400">
-                  {isNepali ? 'पछिल्लो अपडेट:' : 'Updated'}{' '}
-                  {lastRefreshed.toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    second: '2-digit',
-                  })}
-                </span>
-              )}
-              <button
-                onClick={loadSettings}
-                disabled={loading}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                {isNepali ? 'रिफ्रेश' : 'Refresh'}
-              </button>
-              <button
-                onClick={logout}
-                className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-              >
-                <LogOut className="h-5 w-5" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
+      <PageHeader eyebrow="Account & settings" title={isNepali?'संगठन सेटिङ्स':'Organization settings'} description={settings?.name} actions={<button onClick={loadSettings} disabled={loading} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-teal-50"><RefreshCw className={`h-5 w-5 ${loading?'animate-spin':''}`}/>{isNepali?'रिफ्रेश':'Refresh'}</button>}/>
+      <div className="min-w-0 max-w-5xl">
         {error && (
           <div className="mb-6 flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 p-4">
             <div className="flex items-center gap-3">
@@ -319,97 +268,26 @@ function OrgSettingsPageInner() {
           </div>
         )}
 
-        <div className="space-y-6">
-          {/* ── Language & Calendar ── */}
-          <div className="overflow-hidden rounded-xl border border-slate-100 bg-white shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)]">
-            <div className="border-b border-slate-100 bg-gradient-to-b from-slate-50 to-white px-6 py-5">
-              <div className="flex items-center gap-3">
-                <div className="rounded-lg bg-slate-800 p-2.5">
-                  <Languages className="h-5 w-5 text-white" />
-                </div>
-                <div>
-                  <h2 className="text-lg font-semibold tracking-tight text-slate-900">
-                    {isNepali ? 'भाषा र क्यालेन्डर' : 'Language & Calendar'}
-                  </h2>
-                  <p className="mt-0.5 text-sm text-slate-500">
-                    {isNepali
-                      ? 'तपाईंको संगठनको प्राथमिकता सेट गर्नुहोस्'
-                      : 'Set your organization preferences'}
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div className="space-y-8 p-6">
-              <div className="space-y-3">
-                <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-                  <Globe className="h-4 w-4 text-slate-400" />
-                  {isNepali ? 'प्रदर्शन भाषा' : 'Display language'}
-                </label>
-                <div className="grid grid-cols-2 gap-4">
-                  {(['NEPALI', 'ENGLISH'] as const).map((lang) => (
-                    <button
-                      key={lang}
-                      onClick={() => setFormData({ ...formData, language: lang })}
-                      className={`group relative rounded-xl border-2 p-5 transition-all duration-200 ${formData.language === lang ? 'border-slate-800 bg-slate-50 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'}`}
-                    >
-                      <div className="text-center">
-                        <div className="mb-2 text-2xl font-bold text-slate-800">
-                          {lang === 'NEPALI' ? 'नेपाली' : 'English'}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {lang === 'NEPALI' ? 'Nepali' : 'अंग्रेजी'}
-                        </div>
-                      </div>
-                      {formData.language === lang && (
-                        <div className="absolute right-3 top-3">
-                          <div className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-800">
-                            <Check className="h-3 w-3 text-white" />
-                          </div>
-                        </div>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="space-y-3">
-                <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-                  <Calendar className="h-4 w-4 text-slate-400" />
-                  {isNepali ? 'क्यालेन्डर मोड' : 'Calendar mode'}
-                </label>
-                <div className="grid grid-cols-2 gap-4">
-                  {(['NEPALI', 'ENGLISH'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      onClick={() => setFormData({ ...formData, calendarMode: mode })}
-                      className={`group relative rounded-xl border-2 p-5 transition-all duration-200 ${formData.calendarMode === mode ? 'border-slate-800 bg-slate-50 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'}`}
-                    >
-                      <div className="text-center">
-                        <div className="mb-2 text-lg font-semibold text-slate-800">
-                          {mode === 'NEPALI' ? 'बि.सं.' : 'A.D.'}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {mode === 'NEPALI' ? 'Bikram Sambat' : 'Gregorian'}
-                        </div>
-                      </div>
-                      {formData.calendarMode === mode && (
-                        <div className="absolute right-3 top-3">
-                          <div className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-800">
-                            <Check className="h-3 w-3 text-white" />
-                          </div>
-                        </div>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-
+        <nav aria-label={isNepali ? 'सेटिङ्स खण्डहरू' : 'Settings sections'} className="mb-4 flex flex-wrap items-center gap-x-2 border-b border-slate-200">
+          {([
+            { id: 'general', label: isNepali ? 'सामान्य' : 'General', icon: Building },
+            { id: 'attendance', label: isNepali ? 'उपस्थिति' : 'Attendance', icon: Clock },
+            { id: 'location', label: isNepali ? 'स्थान' : 'Location', icon: MapPin },
+            ...(features.leave || features.payroll ? [{ id: 'policies', label: isNepali ? 'बिदा र तलब' : 'Leave & payroll', icon: BookOpen }] : []),
+            ...(features.documentUpload ? [{ id: 'documents', label: isNepali ? 'कागजात' : 'Documents', icon: Shield }] : []),
+          ] as { id: typeof settingsTab; label: string; icon: typeof Building }[]).map(({id,label,icon: Icon}) => (
+            <button key={id} type="button" aria-pressed={settingsTab === id} onClick={() => setSettingsTab(id)}
+              className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors ${settingsTab === id ? 'border-teal-700 text-teal-800' : 'border-transparent text-slate-600 hover:text-teal-800'}`}>
+              <Icon className="h-4 w-4"/> {label}
+            </button>
+          ))}
+        </nav>
+        <div className="min-w-0 space-y-4">
           {/* ── Organization Info ── */}
-          <div className="overflow-hidden rounded-xl border border-slate-100 bg-white shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)]">
-            <div className="border-b border-slate-100 bg-gradient-to-b from-slate-50 to-white px-6 py-5">
+          <div id="organization-information" hidden={settingsTab !== 'general'} className="scroll-mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div className="border-b border-slate-100 bg-slate-50/60 px-4 py-3">
               <div className="flex items-center gap-3">
-                <div className="rounded-lg bg-slate-800 p-2.5">
+                <div className="rounded-lg bg-teal-800 p-2">
                   <Building className="h-5 w-5 text-white" />
                 </div>
                 <div>
@@ -424,7 +302,7 @@ function OrgSettingsPageInner() {
                 </div>
               </div>
             </div>
-            <div className="space-y-5 p-6">
+            <div className="space-y-4 p-4">
               <div className="space-y-2">
                 <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
                   <Building className="h-4 w-4 text-slate-400" />
@@ -438,7 +316,7 @@ function OrgSettingsPageInner() {
                   placeholder={isNepali ? 'तपाईंको संगठनको नाम' : 'Your organization name'}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-5">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
                     <Mail className="h-4 w-4 text-slate-400" />
@@ -482,11 +360,65 @@ function OrgSettingsPageInner() {
             </div>
           </div>
 
-          {/* ── Work Schedule ── */}
-          <div className="overflow-hidden rounded-xl border border-slate-100 bg-white shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)]">
-            <div className="border-b border-slate-100 bg-gradient-to-b from-slate-50 to-white px-6 py-5">
+          {/* ── Language & Calendar ── */}
+          <div id="calendar-preferences" hidden={settingsTab !== 'general'} className="scroll-mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div className="border-b border-slate-100 bg-slate-50/60 px-4 py-3">
               <div className="flex items-center gap-3">
-                <div className="rounded-lg bg-slate-800 p-2.5">
+                <div className="rounded-lg bg-teal-800 p-2">
+                  <Calendar className="h-5 w-5 text-white" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold tracking-tight text-slate-900">
+                    {isNepali ? 'पात्रो प्राथमिकता' : 'Calendar preferences'}
+                  </h2>
+                  <p className="mt-0.5 text-sm text-slate-500">
+                    {isNepali
+                      ? 'तपाईंको संगठनको प्राथमिकता सेट गर्नुहोस्'
+                      : 'Choose your preferred date system.'}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="space-y-4 p-4">
+              <div className="space-y-3">
+                <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                  <Calendar className="h-4 w-4 text-slate-400" />
+                  {isNepali ? 'क्यालेन्डर मोड' : 'Calendar mode'}
+                </label>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {(['NEPALI', 'ENGLISH'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      onClick={() => setFormData({ ...formData, calendarMode: mode })}
+                      className={`group relative rounded-xl border-2 p-3 transition-all duration-200 ${formData.calendarMode === mode ? 'border-teal-700 bg-teal-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}
+                    >
+                      <div className="text-center">
+                        <div className="mb-2 text-lg font-semibold text-slate-800">
+                          {mode === 'NEPALI' ? 'B.S.' : 'A.D.'}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {mode === 'NEPALI' ? 'Bikram Sambat' : 'Gregorian'}
+                        </div>
+                      </div>
+                      {formData.calendarMode === mode && (
+                        <div className="absolute right-3 top-3">
+                          <div className="flex h-5 w-5 items-center justify-center rounded-full bg-teal-700">
+                            <Check className="h-3 w-3 text-white" />
+                          </div>
+                        </div>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ── Work Schedule ── */}
+          <div id="work-schedule" hidden={settingsTab !== 'attendance'} className="scroll-mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div className="border-b border-slate-100 bg-slate-50/60 px-4 py-3">
+              <div className="flex items-center gap-3">
+                <div className="rounded-lg bg-teal-800 p-2">
                   <Clock className="h-5 w-5 text-white" />
                 </div>
                 <div>
@@ -502,9 +434,9 @@ function OrgSettingsPageInner() {
               </div>
             </div>
 
-            <div className="space-y-5 p-6">
+            <div className="space-y-4 p-4">
               {/* Opening / Closing times */}
-              <div className="grid grid-cols-2 gap-5">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
                     <Clock className="h-4 w-4 text-slate-400" />
@@ -574,7 +506,7 @@ function OrgSettingsPageInner() {
                         }}
                         className={`rounded-lg border px-4 py-2.5 text-sm font-semibold transition-all duration-150 ${
                           isActive
-                            ? 'border-slate-800 bg-slate-800 text-white'
+                            ? 'border-teal-700 bg-teal-700 text-white'
                             : 'border-slate-200 bg-white text-slate-400 hover:border-slate-300'
                         }`}
                       >
@@ -591,7 +523,7 @@ function OrgSettingsPageInner() {
               </div>
 
               {/* Late threshold + Notification retention */}
-              <div className="grid grid-cols-2 gap-5">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
                     <Clock className="h-4 w-4 text-slate-400" />
@@ -660,7 +592,7 @@ function OrgSettingsPageInner() {
                     ? 'एक कर्मचारीले दिनमा कति पटक क्लक-इन गर्न सक्छ। खाली छाड्नुस् भने असीमित हुन्छ।'
                     : 'Maximum clock-ins per employee per day. Leave blank for unlimited (recommended for offices).'}
                 </p>
-                <div className="grid grid-cols-2 gap-5">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
                       <Clock className="h-4 w-4 text-slate-400" />
@@ -717,7 +649,14 @@ function OrgSettingsPageInner() {
                 />
               </div>
 
-              {/* Payroll overtime grace periods */}
+            </div>
+          </div>
+
+          {(features.leave || features.payroll) && settingsTab === 'policies' && (
+            <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <h2 className="border-b border-slate-200 bg-slate-50/60 px-4 py-3 text-lg font-semibold text-slate-900">{isNepali ? 'बिदा र तलब नियमहरू' : 'Leave & payroll policies'}</h2>
+              <div className="space-y-4 p-4">
+                {features.payroll && (
               <div className="pb-1 pt-2">
                 <p className="mb-1 text-sm font-medium text-slate-700">
                   {isNepali ? 'पेरोल ओभरटाइम ग्रेस' : 'Payroll Overtime Grace'}
@@ -727,7 +666,7 @@ function OrgSettingsPageInner() {
                     ? 'यी मिनेटहरूलाई पेरोल ओभरटाइम गणनामा समावेश गरिँदैन — स्वत: बन्द हुने व्यवहारसँग कुनै सम्बन्ध छैन।'
                     : 'These minutes are excluded from payroll overtime calculations only — they have no effect on auto-close behaviour.'}
                 </p>
-                <div className="grid grid-cols-2 gap-5">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
                       <Clock className="h-4 w-4 text-slate-400" />
@@ -783,7 +722,8 @@ function OrgSettingsPageInner() {
                 </div>
               </div>
 
-              {/* Leave Entitlements */}
+                )}
+                {features.leave && (
               <div className="border-t border-slate-100 pt-4">
                 <div className="mb-1 flex items-center gap-2">
                   <Clock className="h-4 w-4 text-slate-500" />
@@ -796,7 +736,7 @@ function OrgSettingsPageInner() {
                     ? 'प्रत्येक बिदा प्रकारका लागि वार्षिक अधिकार दिन। कर्मचारीको बिदा ब्यालेन्स यसैबाट गणना हुन्छ।'
                     : 'Entitled days per year for each leave type. Employee leave balances are calculated from these.'}
                 </p>
-                <div className="grid grid-cols-3 gap-5">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <div className="space-y-2">
                     <label className="text-sm font-medium text-slate-700">
                       {isNepali ? 'बिरामी बिदा' : 'Sick Leave'}
@@ -868,15 +808,16 @@ function OrgSettingsPageInner() {
                   </div>
                 </div>
               </div>
-
-            </div>
-          </div>
+                )}
+              </div>
+            </section>
+          )}
 
           {/* ── Geofencing ── */}
-          <div className="overflow-hidden rounded-xl border border-slate-100 bg-white shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)]">
-            <div className="border-b border-slate-100 bg-gradient-to-b from-slate-50 to-white px-6 py-5">
+          {settingsTab === 'location' && <div id="attendance-location" className="scroll-mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div className="border-b border-slate-100 bg-slate-50/60 px-4 py-3">
               <div className="flex items-center gap-3">
-                <div className="rounded-lg bg-slate-800 p-2.5">
+                <div className="rounded-lg bg-teal-800 p-2">
                   <Compass className="h-5 w-5 text-white" />
                 </div>
                 <div>
@@ -886,13 +827,13 @@ function OrgSettingsPageInner() {
                   <p className="mt-0.5 text-sm text-slate-500">
                     {isNepali
                       ? 'कर्मचारीहरू कार्यालय नजिक मात्र चेक इन गर्न सक्छन्'
-                      : 'Employees can only check in when near the office'}
+                      : 'Employees can only clock in when near the office'}
                   </p>
                 </div>
               </div>
             </div>
 
-            <div className="p-6">
+            <div className="p-4">
               <label className="group mb-6 flex cursor-pointer items-center gap-3">
                 <div className="relative">
                   <input
@@ -904,7 +845,7 @@ function OrgSettingsPageInner() {
                     className="sr-only"
                   />
                   <div
-                    className={`h-6 w-10 rounded-full transition-colors duration-200 ${formData.geofenceEnabled ? 'bg-slate-800' : 'bg-slate-200'}`}
+                    className={`h-6 w-10 rounded-full transition-colors duration-200 ${formData.geofenceEnabled ? 'bg-teal-700' : 'bg-slate-200'}`}
                   >
                     <div
                       className={`absolute top-1 h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${formData.geofenceEnabled ? 'translate-x-5' : 'translate-x-1'}`}
@@ -945,7 +886,7 @@ function OrgSettingsPageInner() {
                       onLocationChange={handleMapLocationChange}
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
                       <label className="text-xs font-medium text-slate-500">
                         {isNepali ? 'अक्षांश' : 'Latitude'}
@@ -1016,17 +957,19 @@ function OrgSettingsPageInner() {
                 </div>
               )}
             </div>
-          </div>
+          </div>}
 
           {/* ── Document Type Manager — plan-gated ── */}
-          {features.documentUpload && (
+          {features.documentUpload && settingsTab === 'documents' && (
             <div className="overflow-hidden rounded-xl border border-slate-100 bg-white p-5 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)]">
-              <DocumentTypeManager language={formData.language} />
+              <DocumentTypeManager language={currentLang} />
             </div>
           )}
 
           {/* ── Save ── */}
-          <div className="flex justify-end gap-3 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+            <p className="text-sm text-slate-500">{isNepali ? 'सबै खण्डका परिवर्तनहरू सँगै सुरक्षित हुन्छन्।' : 'Save changes applies to all settings sections.'}</p>
+            <div className="ml-auto flex flex-wrap gap-2">
             <button
               onClick={() => router.push('/admin')}
               className="rounded-lg border border-slate-200 px-6 py-2.5 text-sm font-medium text-slate-600 transition-all hover:border-slate-300 hover:bg-slate-50"
@@ -1035,8 +978,8 @@ function OrgSettingsPageInner() {
             </button>
             <button
               onClick={handleSave}
-              disabled={saving}
-              className="group relative flex items-center gap-2 overflow-hidden rounded-lg bg-gradient-to-r from-slate-800 to-slate-700 px-6 py-2.5 text-sm font-medium text-white shadow-sm transition-all duration-200 hover:from-slate-900 hover:to-slate-800 hover:shadow disabled:opacity-50"
+              disabled={saving || loading || !settings}
+              className="group relative flex items-center gap-2 overflow-hidden rounded-lg ax-primary px-6 py-2.5 text-sm font-medium text-white shadow-sm transition-all duration-200 hover:shadow disabled:opacity-50"
             >
               {saving ? (
                 <>
@@ -1050,6 +993,7 @@ function OrgSettingsPageInner() {
                 </>
               )}
             </button>
+            </div>
           </div>
         </div>
       </div>

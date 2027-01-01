@@ -1,4 +1,5 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
@@ -34,21 +35,10 @@ export default function TDSSlabsPage() {
   const { user, isLoading, isSuperAdmin } = useAuth()
   const router = useRouter()
 
-  const [config, setConfig] = useState<TDSConfig>({
-    fiscalYear: '2081/82',
-    unmarriedFirstSlab: 500000,
-    marriedFirstSlab: 600000,
-    slabs: [
-      { limit: 200000, rate: 10, label: 'Second slab' },
-      { limit: 300000, rate: 20, label: 'Third slab' },
-      { limit: 1000000, rate: 30, label: 'Fourth slab' },
-      { limit: 3000000, rate: 36, label: 'Fifth slab' },
-      { limit: 0, rate: 39, label: 'Remaining (above)' },
-    ],
-    firstSlabRate: 1,
-    updatedAt: null,
-  })
-
+  const [config, setConfig] = useState<TDSConfig>({fiscalYear:'',unmarriedFirstSlab:0,marriedFirstSlab:0,slabs:[],firstSlabRate:0,updatedAt:null})
+  const [loaded, setLoaded] = useState(false)
+  const [yearInput,setYearInput] = useState('')
+  const [yearQuery,setYearQuery] = useState('')
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -65,22 +55,25 @@ export default function TDSSlabsPage() {
 
   const loadSlabs = useCallback(async () => {
     setLoading(true)
-    const res = await api.get('/api/v1/super-admin/tds-slabs')
-    if (res.data) setConfig(res.data as TDSConfig)
+    setLoaded(false); setError(''); setTestResult(null)
+    const res = await api.get('/api/v1/super-admin/tds-slabs'+(yearQuery?'?fiscalYear='+encodeURIComponent(yearQuery):''))
+    if (res.data) { const c=res.data as TDSConfig; setConfig(c);setYearInput(c.fiscalYear);setLoaded(true) }
+    else setError(res.error?.message ?? 'Verified tax configuration unavailable.')
     setLoading(false)
-  }, [])
+  }, [yearQuery])
 
   useEffect(() => {
     if (user) loadSlabs()
   }, [user, loadSlabs])
   const handleSave = async () => {
+    if (!loaded || saving || !window.confirm('Save these verified rates for fiscal year '+config.fiscalYear+'?')) return
     setSaving(true)
     setError('')
     const res = await api.put('/api/v1/super-admin/tds-slabs', config)
     if (res.error) {
       setError(res.error.message)
     } else {
-      setSuccess('TDS slabs updated successfully. All organizations will use the new rates.')
+      setSuccess('Rates saved for this fiscal year. Existing finalized records remain unchanged.')
       setConfig(res.data as TDSConfig)
       setTimeout(() => setSuccess(''), 5000)
     }
@@ -182,43 +175,8 @@ export default function TDSSlabsPage() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Header */}
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
-          <div className="flex h-14 items-center justify-between">
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => router.push('/super-admin')}
-                className="rounded-md p-1.5 transition-colors hover:bg-slate-100"
-              >
-                <ArrowLeft className="h-4 w-4 text-slate-600" />
-              </button>
-              <div>
-                <h1 className="text-sm font-semibold text-slate-900">TDS Tax Slabs</h1>
-                <p className="text-xs text-slate-400">Nepal Income Tax Configuration</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={loadSlabs}
-                disabled={loading}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-              >
-                <RefreshCw className={'h-3.5 w-3.5 ' + (loading ? 'animate-spin' : '')} /> Reload
-              </button>
-              <button
-                onClick={handleSave}
-                disabled={saving}
-                className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-              >
-                <Save className="h-3.5 w-3.5" /> {saving ? 'Saving...' : 'Save changes'}
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl space-y-6 px-4 py-7 sm:px-6 lg:px-8">
+        <PageHeader eyebrow="Platform settings" title="Tax rates" description="Manage verified Nepal income tax rates by fiscal year." actions={<><button onClick={loadSlabs} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-semibold hover:bg-teal-50"><RefreshCw className={`h-5 w-5 ${loading?'animate-spin':''}`}/>Reload</button><button onClick={handleSave} disabled={saving||!loaded||loading} className="inline-flex items-center gap-2 rounded-lg ax-primary px-4 py-2.5 text-sm font-semibold disabled:opacity-40"><Save className="h-5 w-5"/>{saving?'Saving…':'Save changes'}</button></>}/>
         {/* Alerts */}
         {error && (
           <div className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 p-3">
@@ -238,6 +196,10 @@ export default function TDSSlabsPage() {
           </div>
         )}
 
+        <form className="flex flex-wrap items-end gap-2 rounded-xl border bg-white p-4" onSubmit={e=>{e.preventDefault();if(yearInput===yearQuery)void loadSlabs();else setYearQuery(yearInput)}}>
+          <label className="text-sm font-medium">Load fiscal year (BS)<input className="mt-1 block rounded-lg border p-2" value={yearInput} onChange={e=>setYearInput(e.target.value)} pattern="[0-9]{4}/[0-9]{2}" placeholder="2083/84"/></label><button disabled={loading} className="rounded-lg ax-primary px-4 py-2 text-sm">Load rates</button>
+        </form>
+        {!loaded && <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">No verified rates loaded. Saving and estimating are disabled. Load the intended fiscal year before editing.</p>}
         {/* Info banner */}
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
           <p className="text-xs text-amber-800">
@@ -275,13 +237,13 @@ export default function TDSSlabsPage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className={`grid grid-cols-1 gap-6 lg:grid-cols-3 ${!loaded ? 'hidden' : ''}`}>
           {/* Left: Slab configuration */}
           <div className="space-y-6 lg:col-span-2">
             {/* Fiscal Year & First Slab */}
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
               <h2 className="mb-4 text-sm font-semibold text-slate-900">General settings</h2>
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-500">
                     Fiscal Year (BS)
@@ -289,8 +251,8 @@ export default function TDSSlabsPage() {
                   <input
                     type="text"
                     value={config.fiscalYear}
-                    onChange={(e) => setConfig({ ...config, fiscalYear: e.target.value })}
-                    placeholder="2081/82"
+                    readOnly
+                    aria-label="Loaded fiscal year"
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
                   />
                 </div>
@@ -336,7 +298,7 @@ export default function TDSSlabsPage() {
             </div>
 
             {/* Slabs table */}
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
               <div className="mb-4 flex items-center justify-between">
                 <div>
                   <h2 className="text-sm font-semibold text-slate-900">
@@ -357,7 +319,7 @@ export default function TDSSlabsPage() {
 
               <div className="space-y-3">
                 {/* Header */}
-                <div className="grid grid-cols-12 gap-3 px-1 text-xs font-medium uppercase tracking-wider text-slate-400">
+                <div className="grid grid-cols-12 gap-3 px-1 text-sm font-semibold text-slate-600">
                   <div className="col-span-4">Label</div>
                   <div className="col-span-3">Income limit (Rs.)</div>
                   <div className="col-span-3">Rate (%)</div>
@@ -468,7 +430,7 @@ export default function TDSSlabsPage() {
 
           {/* Right: Tax calculator */}
           <div>
-            <div className="sticky top-20 rounded-xl border border-slate-200 bg-white p-5">
+            <div className="sticky top-20 rounded-xl border border-slate-200 bg-white p-4">
               <div className="mb-4 flex items-center gap-2">
                 <Calculator className="h-4 w-4 text-slate-600" />
                 <h2 className="text-sm font-semibold text-slate-900">Tax calculator</h2>
@@ -501,7 +463,7 @@ export default function TDSSlabsPage() {
 
                 <button
                   onClick={calculateTest}
-                  className="w-full rounded-lg bg-slate-900 py-2 text-xs font-medium text-white hover:bg-slate-800"
+                  className="w-full rounded-lg ax-primary py-2 text-xs font-medium text-white"
                 >
                   Calculate
                 </button>

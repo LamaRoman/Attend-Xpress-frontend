@@ -1,352 +1,368 @@
 'use client'
-
-import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
-import { useAuth } from '@/contexts/auth-context'
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { api } from '@/lib/api'
 import AdminLayout from '@/components/AdminLayout'
-import { CheckCircle, Crown, Zap, MessageCircle, Mail, Minus, Users, Receipt, Clock, CalendarClock } from 'lucide-react'
+import RoleGuard from '@/components/RoleGuard'
+import { useAuth } from '@/contexts/auth-context'
 import { subscriptionStatus, type SubLike } from '@/lib/subscription-status'
-import { adToBS, BS_MONTHS_EN } from '@/components/BSDatePicker'
+import { annualMonths, money, shortDate, MONTHLY_PACKAGES } from '@/lib/billing-display'
+import { Check, ArrowRight, Receipt, RefreshCw, Minus } from 'lucide-react'
 
-interface Subscription extends SubLike {
-  plan?: { tier: string; displayName: string } | null
-}
-
-interface BillingItem {
-  id: string
-  event: string
-  label: string
-  fromPlan: string | null
-  toPlan: string | null
-  amount: string | null
-  createdAt: string
-}
-
-interface Plan {
+type Plan = {
   id: string
   tier: string
   displayName: string
-  pricePerEmployee: number
-  defaultSetupFee: number | null
-  annualDiscountPercent: number
-  maxEmployees: number | null
-  [key: string]: any
+  pricePerEmployee: number | string
+  annualFreeMonths?: number | null
+  annualDiscountPercent?: number
+  maxEmployees?: number | null
+  [feature: string]: unknown
 }
-
-// Plan-gated features, keyed to PricingPlan.featureX. Each plan card shows
-// which of these it includes (green check) vs. excludes (muted dash), derived
-// from the live flags — so this view stays correct as the super admin retunes
-// plans. Authoritative gating still lives on the backend; this is display only.
-const PLAN_FEATURES: { key: string; label: string }[] = [
-  { key: 'featureStaticQR', label: 'Static QR' },
-  { key: 'featureRotatingQR', label: 'Rotating QR' },
-  { key: 'featureRoster', label: 'Roster Scheduling' },
-  { key: 'featureManualCorrection', label: 'Manual Correction' },
-  { key: 'featureAuditLog', label: 'Audit Log' },
-  { key: 'featureLeave', label: 'Leave Management' },
-  { key: 'featureHolidays', label: 'Holiday Management' },
-  { key: 'featureMultiBranch', label: 'Multi-Branch' },
-  { key: 'featureFieldTracking', label: 'Field Staff Tracking (Live)' },
-  { key: 'featureRouteReplay', label: 'Route Replay' },
-  { key: 'featureFullPayroll', label: 'Basic Payroll' },
-  { key: 'featurePayrollWorkflow', label: 'Payroll Workflow' },
-  { key: 'featureReports', label: 'Reports' },
-  { key: 'featureNotifications', label: 'Notifications' },
-  { key: 'featureOnboarding', label: 'Onboarding' },
-  { key: 'featureFileDownload', label: 'CSV & PDF Downloads' },
-  { key: 'featureDocumentUpload', label: 'Document Upload' },
+type Subscription = SubLike & {
+  plan: Plan
+  currentEmployeeCount: number
+  effectivePricePerEmployee: string
+  effectiveAnnualBillableMonths: string
+  effectiveMaxEmployees: number | null
+}
+type BillingItem = {
+  id: string
+  label: string
+  amount: string | null
+  createdAt: string
+  paymentReference?: string
+  periodStart?: string
+  periodEnd?: string
+}
+const summary: Record<string, string[]> = {
+  BASIC: [
+    'Employees & static QR attendance',
+    'Attendance corrections and audit',
+    'Daily, weekly and monthly reports',
+    'Working days & holidays',
+  ],
+  STANDARD: [
+    'Everything in Basic',
+    'Rotating QR and leave management',
+    'Payroll and approval workflow',
+    'Payslips and bank exports',
+  ],
+  PRO: [
+    'Everything in Standard',
+    'Shift rosters and multiple branches',
+    'Employee documents and onboarding',
+  ],
+}
+const features = [
+  ['featureStaticQR', 'Static QR'],
+  ['featureRotatingQR', 'Rotating QR'],
+  ['featureManualCorrection', 'Attendance corrections'],
+  ['featureAuditLog', 'Audit log'],
+  ['featureReports', 'Attendance reports'],
+  ['featureHolidays', 'Holidays'],
+  ['featureLeave', 'Leave'],
+  ['featureFullPayroll', 'Payroll'],
+  ['featurePayrollWorkflow', 'Payroll approval'],
+  ['featureDownloadPayslips', 'Payslip downloads'],
+  ['featureRoster', 'Roster scheduling'],
+  ['featureMultiBranch', 'Multiple branches'],
+  ['featureOnboarding', 'Onboarding'],
+  ['featureDocumentUpload', 'Documents'],
+  ['featureNotifications', 'Notifications'],
+  ['featureFileDownload', 'File downloads'],
+  ['featureDownloadReports', 'Report exports'],
+  ['featureDownloadAuditLog', 'Audit exports'],
+  ['featureDownloadLeaveRecords', 'Leave exports'],
 ]
-
-// Core capabilities every plan includes (not plan-gated).
-const ALWAYS_INCLUDED = ['QR & Mobile Attendance', 'BS Calendar', 'Geofencing']
-
-export default function PlanPage() {
-  const { user, isLoading, calendarMode } = useAuth()
-  const isBs = calendarMode === 'NEPALI'
-  const router = useRouter()
+function Billing() {
+  const { user } = useAuth()
   const [plans, setPlans] = useState<Plan[]>([])
-  const [currentTier, setCurrentTier] = useState<string | null>(null)
   const [sub, setSub] = useState<Subscription | null>(null)
-  const [billing, setBilling] = useState<BillingItem[]>([])
+  const [history, setHistory] = useState<BillingItem[]>([])
   const [loading, setLoading] = useState(true)
-
-  function fmtDate(iso: string | null | undefined): string {
-    if (!iso) return '—'
-    const d = new Date(iso)
-    if (isBs) {
-      const bs = adToBS(d)
-      return `${BS_MONTHS_EN[bs.month - 1]} ${bs.day}, ${bs.year}`
-    }
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-  }
-
-  useEffect(() => {
-    if (!isLoading && (!user || user.role !== 'ORG_ADMIN')) router.push('/login')
-  }, [user, isLoading, router])
-
-  useEffect(() => {
-    if (!user) return
-    ;(async () => {
-      const [plansRes, subRes, billingRes] = await Promise.all([
-        api.get('/api/v1/org-settings/plans'),
-        api.get('/api/v1/org-settings/subscription'),
-        api.get('/api/v1/org-settings/billing-history'),
-      ])
-      if (plansRes.data) setPlans(plansRes.data as Plan[])
-      setSub((subRes.data as Subscription) ?? null)
-      setCurrentTier((subRes.data as any)?.plan?.tier ?? null)
-      if (billingRes.data) setBilling(billingRes.data as BillingItem[])
-      setLoading(false)
-    })()
-  }, [user])
-
-  if (isLoading || loading) {
-    return (
-      <AdminLayout>
-        <div className="flex min-h-[60vh] items-center justify-center">
-          <div className="h-10 w-10 animate-spin rounded-full border-2 border-slate-100 border-t-slate-800"></div>
-        </div>
-      </AdminLayout>
+  const [error, setError] = useState('')
+  async function load() {
+    setLoading(true)
+    setError('')
+    const [p, s, h] = await Promise.all([
+      api.get('/api/v1/org-settings/plans'),
+      api.get('/api/v1/org-settings/subscription'),
+      api.get('/api/v1/org-settings/billing-history'),
+    ])
+    setPlans(
+      Array.isArray(p.data)
+        ? (p.data as Plan[]).filter((x) =>
+            MONTHLY_PACKAGES.includes(x.tier as (typeof MONTHLY_PACKAGES)[number]),
+          )
+        : [],
     )
+    setSub((s.data as Subscription) ?? null)
+    setHistory(Array.isArray(h.data) ? (h.data as BillingItem[]) : [])
+    setError(
+      [p.error, s.error, h.error]
+        .filter(Boolean)
+        .map((x) => x!.message)
+        .join(' · '),
+    )
+    setLoading(false)
   }
-
+  useEffect(() => {
+    if (user?.role === 'ORG_ADMIN') void load()
+  }, [user?.id, user?.role])
+  const status = subscriptionStatus(sub)
   return (
     <AdminLayout>
-      <div className="mx-auto max-w-5xl space-y-8">
-        <div>
-          <h1 className="text-lg font-semibold text-slate-900">Plans</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Your current plan and everything else available
-          </p>
-        </div>
-
-        {/* Current subscription — plan, status, days left, renewal/paid. */}
-        {sub &&
-          (() => {
-            const st = subscriptionStatus(sub)
-            const isFree = currentTier === 'FREE'
-            return (
-              <div className="rounded-xl border border-slate-200 bg-white p-5">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      Current subscription
-                    </p>
-                    <div className="mt-1.5 flex items-center gap-2.5">
-                      <Crown className="h-5 w-5 text-emerald-600" />
-                      <span className="text-lg font-semibold text-slate-900">
-                        {sub.plan?.displayName ?? sub.plan?.tier ?? '—'}
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${st.badgeClass}`}
-                      >
-                        {st.label}
-                      </span>
-                    </div>
-                  </div>
-                  {st.primaryLine && !isFree && (
-                    <div className="text-right">
-                      <div className="flex items-center justify-end gap-1.5 text-sm font-semibold text-slate-900">
-                        <Clock className="h-4 w-4 text-slate-400" />
-                        {st.primaryLine}
-                      </div>
-                      {st.endDate && (
-                        <p className="mt-0.5 text-xs text-slate-400">on {fmtDate(st.endDate)}</p>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 border-t border-slate-100 pt-4 text-xs">
-                  {!isFree && (
-                    <div className="flex items-center gap-1.5 text-slate-500">
-                      <CalendarClock className="h-3.5 w-3.5 text-slate-400" />
-                      {sub.billingCycle === 'ANNUAL' ? 'Annual billing' : 'Monthly billing'}
-                    </div>
-                  )}
-                  {!isFree && (sub.nextBillingDate || sub.currentPeriodEnd) && (
-                    <div className="text-slate-500">
-                      Next renewal:{' '}
-                      <span className="font-medium text-slate-700">
-                        {fmtDate(sub.nextBillingDate ?? sub.currentPeriodEnd)}
-                      </span>
-                    </div>
-                  )}
-                  <div className="text-slate-500">
-                    Payment:{' '}
-                    {sub.paidAt ? (
-                      <span className="font-medium text-emerald-600">
-                        Paid · {fmtDate(sub.paidAt)}
-                      </span>
-                    ) : (
-                      <span className="font-medium text-amber-600">Not recorded</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )
-          })()}
-
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {plans.map((plan) => {
-            const isCurrent = plan.tier === currentTier
-            const annualDiscount = Number(plan.annualDiscountPercent ?? 0)
-            return (
-              <div
-                key={plan.tier}
-                className={
-                  'flex flex-col rounded-xl border bg-white p-6 ' +
-                  (isCurrent
-                    ? 'border-2 border-emerald-500 ring-2 ring-emerald-500/10'
-                    : 'border-slate-200')
-                }
+      <div className="mx-auto max-w-6xl space-y-6">
+        <header className="flex items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold">Plans & billing</h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Your subscription, packages and payment history.
+            </p>
+          </div>
+          <button
+            onClick={load}
+            disabled={loading}
+            aria-label="Refresh billing"
+            className="rounded-lg border bg-white p-2.5 text-teal-700"
+          >
+            <RefreshCw className={`h-5 w-5 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </header>
+        {loading ? (
+          <div role="status" className="rounded-xl border bg-white p-6">
+            Loading billing…
+          </div>
+        ) : (
+          <>
+            {error && (
+              <p
+                role="alert"
+                className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"
               >
-                {isCurrent && (
-                  <div className="mb-4">
-                    <span className="rounded-full bg-emerald-500 px-2.5 py-1 text-[10px] font-semibold text-white">
-                      CURRENT PLAN
-                    </span>
-                  </div>
-                )}
-                <div className="mb-1 flex items-center gap-2">
-                  <Crown className={'h-5 w-5 ' + (isCurrent ? 'text-emerald-600' : 'text-slate-400')} />
-                  <h2 className="text-lg font-semibold text-slate-900">{plan.displayName}</h2>
-                </div>
-                <div className="mb-1 mt-2">
-                  {plan.pricePerEmployee > 0 ? (
-                    <>
-                      <span className="text-3xl font-bold text-slate-900">
-                        Rs. {plan.pricePerEmployee}
+                {error}
+              </p>
+            )}
+            {sub && (
+              <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                <div className="flex flex-wrap items-center justify-between gap-4 bg-[#0f5f59] p-6 text-white">
+                  <div>
+                    <p className="text-xs font-medium text-teal-100">Current subscription</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-3">
+                      <h2 className="text-2xl font-bold">{sub.trialOverlayActive ? sub.trialOverlayPlan?.displayName : sub.plan?.displayName}</h2>
+                      <span className="rounded-full bg-white/15 px-3 py-1 text-xs">
+                        {status.label}
                       </span>
-                      <span className="ml-1 text-sm text-slate-500">/emp/month</span>
-                    </>
-                  ) : (
-                    <span className="text-3xl font-bold text-slate-900">Free</span>
-                  )}
-                  {annualDiscount > 0 && (
-                    <span className="ml-2 rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-600">
-                      {annualDiscount}% off annually
-                    </span>
-                  )}
-                </div>
-                <p className="mb-1 text-xs text-slate-500">
-                  {plan.defaultSetupFee
-                    ? `Rs. ${Number(plan.defaultSetupFee).toLocaleString()} one-time setup fee`
-                    : 'No setup fee'}
-                </p>
-                <p className="mb-5 flex items-center gap-1.5 text-xs text-slate-500">
-                  <Users className="h-3.5 w-3.5 text-slate-400" />
-                  {plan.maxEmployees == null
-                    ? 'Unlimited employees'
-                    : `Up to ${plan.maxEmployees} employees`}
-                </p>
-
-                <div className="flex-1 space-y-2.5">
-                  {PLAN_FEATURES.map((f) => {
-                    const on = !!plan[f.key]
-                    return (
-                      <div key={f.key} className="flex items-center gap-2.5">
-                        {on ? (
-                          <CheckCircle className="h-3.5 w-3.5 flex-shrink-0 text-emerald-500" />
-                        ) : (
-                          <Minus className="h-3.5 w-3.5 flex-shrink-0 text-slate-300" />
-                        )}
-                        <span className={'text-xs ' + (on ? 'text-slate-700' : 'text-slate-400')}>
-                          {f.label}
-                        </span>
-                      </div>
-                    )
-                  })}
-                </div>
-
-                <div className="mt-5 border-t border-slate-100 pt-4">
-                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    Included in all plans
-                  </p>
-                  <div className="space-y-1.5">
-                    {ALWAYS_INCLUDED.map((label) => (
-                      <div key={label} className="flex items-center gap-2.5">
-                        <CheckCircle className="h-3.5 w-3.5 flex-shrink-0 text-slate-400" />
-                        <span className="text-xs text-slate-500">{label}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {isCurrent && annualDiscount > 0 && (
-                  <div className="mt-5 flex items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2">
-                    <Zap className="h-3.5 w-3.5 shrink-0 text-violet-600" />
-                    <p className="text-[11px] text-violet-700">
-                      Pay annually — save {annualDiscount}%. Contact us to switch billing cycles.
+                    </div>
+                    <p className="mt-2 text-sm text-teal-100">
+                      {status.primaryLine ?? 'Review your current plan'}
                     </p>
                   </div>
+                  {!sub.scheduledPaidAt && <Link
+                    href="/admin/pay"
+                    className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-3 text-sm font-semibold text-teal-800"
+                  >
+                    Review renewal
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>}
+                </div>
+                {sub.trialOverlayActive && <div className="border-b border-teal-100 bg-teal-50 px-5 py-3 text-sm text-teal-900">
+                  Temporary {sub.trialOverlayPlan?.displayName} trial until {shortDate(sub.trialOverlayEnd)}. Your underlying {sub.plan.displayName} subscription and existing renewal date ({shortDate(sub.nextBillingDate)}) are unchanged.
+                </div>}
+                {sub.scheduledPlan && <div className="border-b border-teal-100 bg-teal-50 px-5 py-3 text-sm text-teal-900"><strong>Next plan: {sub.scheduledPlan.displayName} · {sub.scheduledCycle==='ANNUAL'?'Annual':'Monthly'}</strong><p className="mt-1">{sub.scheduledPaidAt?'Payment confirmed. Starts':'Awaiting payment. Intended start'} {shortDate(sub.scheduledStart)}{sub.scheduledPaidAt&&sub.scheduledEnd?' · covered until '+shortDate(sub.scheduledEnd):''}.</p></div>}
+                <dl className="grid grid-cols-2 gap-5 p-5 lg:grid-cols-4">
+                  <div>
+                    <dt className="text-xs text-slate-500">Active employees</dt>
+                    <dd className="mt-1 font-semibold">
+                      {sub.currentEmployeeCount ?? '—'}
+                      {sub.effectiveMaxEmployees != null ? ' / ' + sub.effectiveMaxEmployees : ''}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-slate-500">Your monthly rate / employee</dt>
+                    <dd className="mt-1 font-semibold">
+                      {sub.effectivePricePerEmployee != null
+                        ? money(sub.effectivePricePerEmployee)
+                        : '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-slate-500">Billing cycle</dt>
+                    <dd className="mt-1 font-semibold">
+                      {sub.billingCycle === 'ANNUAL' ? 'Annual' : 'Monthly'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-slate-500">
+                      {sub.effectiveStatus === 'TRIALING' ? 'Trial ends' : 'Renewal / deadline'}
+                    </dt>
+                    <dd className="mt-1 font-semibold">
+                      {shortDate(status.endDate ?? sub.nextBillingDate)}
+                    </dd>
+                  </div>
+                </dl>
+                {sub.operationalAccess === false && (
+                  <p className="border-t bg-amber-50 p-4 text-sm text-amber-900">
+                    {sub.historicalReadOnly?'You can view historical records, but cannot record changes until you renew.':'Workspace access is restricted. Contact support or review your renewal; your existing data is retained.'}
+                  </p>
+                )}
+              </section>
+            )}
+            <section>
+              <h2 className="mb-3 text-lg font-semibold">Available packages</h2>
+              <div className="grid gap-4 md:grid-cols-3">
+                {MONTHLY_PACKAGES.map((tier) => {
+                  const plan = plans.find((p) => p.tier === tier)
+                  if (!plan) return null
+                  const active = (sub?.effectiveTier ?? sub?.plan?.tier) === tier
+                  const months = annualMonths(plan)
+                  return (
+                    <article
+                      key={tier}
+                      className={`flex flex-col rounded-xl border bg-white p-5 ${active ? 'border-teal-600 ring-1 ring-teal-600' : 'border-slate-200'}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-lg font-semibold">{plan.displayName}</h3>
+                        {active ? (
+                          <span className="rounded-full bg-teal-50 px-2 py-1 text-xs font-medium text-teal-800">
+                            Current
+                          </span>
+                        ) : sub?.scheduledPlan?.tier===tier ? <span className="rounded-full bg-teal-50 px-2 py-1 text-xs font-medium text-teal-800">{sub.scheduledPaidAt?'Next · paid':'Next · scheduled'}</span> : tier === 'STANDARD' ? (
+                          <span className="rounded-full bg-teal-50 px-2 py-1 text-xs font-medium text-teal-800">
+                            Recommended
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="mt-4 text-3xl font-bold">{money(plan.pricePerEmployee)}</p>
+                      <p className="text-xs text-slate-500">per active employee / month</p>
+                      {months < 12 && (
+                        <p className="mt-2 text-sm text-teal-800">
+                          {money(Number(plan.pricePerEmployee) * months)} / employee / year
+                          {plan.annualFreeMonths ? ` · ${plan.annualFreeMonths} months free` : ''}
+                        </p>
+                      )}
+                      <ul className="my-5 flex-1 space-y-3 text-sm text-slate-600">
+                        {summary[tier].map((x) => (
+                          <li key={x} className="flex gap-2">
+                            <Check className="h-4 w-4 shrink-0 text-teal-700" />
+                            {x}
+                          </li>
+                        ))}
+                      </ul>
+                      {sub?.scheduledPaidAt && (active||sub.scheduledPlan?.tier===tier) ? <p className="rounded-lg border border-teal-100 bg-teal-50 py-2.5 text-center text-sm font-semibold text-teal-800">Next term already paid</p> : active ? (
+                        <Link
+                          href="/admin/pay"
+                          className="ax-primary rounded-lg py-2.5 text-center text-sm font-semibold"
+                        >
+                          Review renewal
+                        </Link>
+                      ) : (
+                        <a
+                          href="https://www.zentaralabs.com"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded-lg border border-teal-200 py-2.5 text-center text-sm font-semibold text-teal-800 hover:bg-teal-50"
+                        >
+                          Ask about {plan.displayName}
+                        </a>
+                      )}
+                    </article>
+                  )
+                })}
+              </div>
+              <p className="mt-3 text-xs text-slate-500">
+                Prices shown are current list rates, before applicable tax. Your assigned rate and
+                exact renewal quote are shown separately.
+              </p>
+            </section>
+            {plans.length > 0 && (
+              <details className="rounded-xl border bg-white">
+                <summary className="cursor-pointer p-4 text-sm font-semibold">
+                  Compare all package features
+                </summary>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[440px] text-left text-sm">
+                    <thead className="ax-table-heading bg-slate-50">
+                      <tr>
+                        <th className="p-3">Feature</th>
+                        {plans.map((p) => (
+                          <th key={p.id} className="p-3 text-center">
+                            {p.displayName}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {features.map(([key, label]) => (
+                        <tr key={key} className="border-t">
+                          <td className="p-3">{label}</td>
+                          {plans.map((p) => (
+                            <td key={p.id} className="p-3 text-center">
+                              {p[key] ? (
+                                <Check
+                                  aria-label="Included"
+                                  className="mx-auto h-4 w-4 text-teal-700"
+                                />
+                              ) : (
+                                <Minus
+                                  aria-label="Not included"
+                                  className="mx-auto h-4 w-4 text-slate-400"
+                                />
+                              )}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            )}
+            <section>
+              <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
+                <Receipt className="h-5 w-5 text-teal-700" />
+                Billing history
+              </h2>
+              <div className="divide-y rounded-xl border bg-white">
+                {history.length ? (
+                  history.map((b) => (
+                    <div
+                      key={b.id}
+                      className="flex flex-wrap items-center justify-between gap-3 p-4"
+                    >
+                      <div>
+                        <p className="text-sm font-medium">{b.label}</p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {shortDate(b.createdAt)}
+                          {b.paymentReference ? ' · Ref ' + b.paymentReference : ''}
+                        </p>
+                        {b.periodStart && b.periodEnd && (
+                          <p className="mt-1 text-xs text-slate-500">
+                            {shortDate(b.periodStart)} – {shortDate(b.periodEnd)}
+                          </p>
+                        )}
+                      </div>
+                      {b.amount != null && <b>{money(b.amount)}</b>}
+                    </div>
+                  ))
+                ) : (
+                  <p className="p-6 text-center text-sm text-slate-500">
+                    No billing activity available.
+                  </p>
                 )}
               </div>
-            )
-          })}
-        </div>
-
-        {/* Billing history — curated statement (payments & plan changes). The
-            full audit trail (internal notes, actor, pricing events) stays
-            super-admin only. */}
-        <div>
-          <div className="mb-3 flex items-center gap-2">
-            <Receipt className="h-4 w-4 text-slate-400" />
-            <h2 className="text-sm font-semibold text-slate-900">Billing history</h2>
-          </div>
-          {billing.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-white px-5 py-10 text-center">
-              <p className="text-sm font-medium text-slate-900">No billing activity yet</p>
-              <p className="mt-1 text-xs text-slate-500">
-                Payments and plan changes will appear here.
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-              <div className="divide-y divide-slate-100">
-                {billing.map((b) => (
-                  <div key={b.id} className="flex items-center justify-between gap-4 px-5 py-3.5">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-slate-900">{b.label}</p>
-                      <p className="text-xs text-slate-400">{fmtDate(b.createdAt)}</p>
-                    </div>
-                    {b.amount != null && (
-                      <span className="shrink-0 text-sm font-semibold text-slate-900">
-                        Rs. {Number(b.amount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Contact / billing questions */}
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-5">
-          <h3 className="mb-1 text-sm font-semibold text-slate-900">Need help?</h3>
-          <p className="mb-3 text-xs text-slate-500">
-            Contact us to change your plan, billing cycle, or for invoice questions.
-          </p>
-          <div className="flex items-center gap-4">
-            <a
-              href="https://wa.me/9779761154213"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1 text-xs text-emerald-600 hover:underline"
-            >
-              <MessageCircle className="h-3.5 w-3.5" /> +977 9761154213
-            </a>
-            <a
-              href="mailto:support@zentaralabs.com"
-              className="flex items-center gap-1 text-xs text-blue-600 hover:underline"
-            >
-              <Mail className="h-3.5 w-3.5" /> support@zentaralabs.com
-            </a>
-          </div>
-        </div>
+            </section>
+          </>
+        )}
       </div>
     </AdminLayout>
+  )
+}
+export default function Page() {
+  return (
+    <RoleGuard allowedRoles={['ORG_ADMIN']}>
+      <Billing />
+    </RoleGuard>
   )
 }

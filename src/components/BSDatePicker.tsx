@@ -97,6 +97,9 @@ interface BSDatePickerProps {
   min?: string // AD date string e.g. "2000-01-01"
   max?: string // AD date string e.g. "2025-12-31"
   placeholder?: string
+  /** Attendance forms can show only numeric BS dates without changing other callers. */
+  numericBSOnly?: boolean
+  ariaLabel?: string
   /** AD date strings (YYYY-MM-DD) to highlight with an orange dot in the calendar */
   highlightDates?: string[]
 }
@@ -108,6 +111,8 @@ export default function BSDatePicker({
   min,
   max,
   placeholder,
+  numericBSOnly = false,
+  ariaLabel,
   highlightDates,
 }: BSDatePickerProps) {
   // Build a Set of AD date strings for O(1) highlight lookups
@@ -241,6 +246,8 @@ export default function BSDatePicker({
     ? adDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
     : ''
 
+  const displayBS = numericBSOnly ? `${bsYear}/${String(bsMonth).padStart(2, '0')}/${String(bsDay).padStart(2, '0')}` : `${BS_MONTHS_EN[bsMonth - 1]} ${bsDay}, ${bsYear}`
+
   return (
     <div className="relative w-full" ref={containerRef}>
       {label && <label className="mb-1 block text-xs font-medium text-slate-500">{label}</label>}
@@ -249,6 +256,7 @@ export default function BSDatePicker({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
+        aria-label={ariaLabel ? `${ariaLabel}${value ? `: ${displayBS}` : ''}` : undefined}
         className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-left transition-colors hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-slate-200"
       >
         <div className="flex min-w-0 items-center gap-2">
@@ -256,9 +264,9 @@ export default function BSDatePicker({
           {value ? (
             <div className="flex min-w-0 items-center gap-2">
               <span className="text-sm font-medium text-slate-900">
-                {BS_MONTHS_EN[bsMonth - 1]} {bsDay}, {bsYear}
+                {displayBS}
               </span>
-              <span className="hidden text-xs text-slate-400 sm:inline">{displayAD}</span>
+              {!numericBSOnly && <span className="hidden text-xs text-slate-400 sm:inline">{displayAD}</span>}
             </div>
           ) : (
             <span className="text-sm text-slate-400">{placeholder || 'Select date'}</span>
@@ -273,7 +281,7 @@ export default function BSDatePicker({
 
       {/* Dropdown panel */}
       {isOpen && (
-        <div className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-md">
+        <div className={`absolute left-0 top-full z-50 mt-1 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-md ${numericBSOnly ? 'w-[280px] max-w-[calc(100vw-4rem)]' : 'right-0'}`}>
           {/* Month / Year navigation */}
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <button
@@ -292,7 +300,7 @@ export default function BSDatePicker({
                   onChange={(e) => handleMonthChange(Number(e.target.value))}
                   className="cursor-pointer appearance-none border-none bg-transparent pr-5 text-sm font-medium text-slate-900 focus:outline-none"
                 >
-                  {BS_MONTHS_NP.map((name, idx) => (
+                  {BS_MONTHS_EN.map((name, idx) => (
                     <option key={idx} value={idx + 1}>
                       {name}
                     </option>
@@ -366,15 +374,15 @@ export default function BSDatePicker({
                       disabled
                         ? 'cursor-not-allowed text-slate-300'
                         : isSelected
-                          ? 'bg-slate-900 text-white'
+                          ? (numericBSOnly ? 'bg-teal-800 text-white' : 'bg-slate-900 text-white')
                           : hasData
                             ? 'bg-orange-50 text-orange-700 ring-1 ring-orange-300 hover:bg-orange-100'
                             : isToday
-                              ? 'border border-slate-300 text-slate-900'
+                              ? (numericBSOnly ? 'border border-teal-600 text-teal-800' : 'border border-slate-300 text-slate-900')
                               : 'text-slate-600 hover:bg-slate-100'
                     } `}
                   >
-                    {toNepaliDigits(day)}
+                    {day}
                     {hasData && !isSelected && (
                       <span className="absolute bottom-0.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-orange-500" />
                     )}
@@ -388,11 +396,11 @@ export default function BSDatePicker({
           <div className="space-y-2 px-3 pb-3">
             <div className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
               <span className="text-xs font-medium text-slate-700">
-                {BS_MONTHS_NP[bsMonth - 1]} {toNepaliDigits(bsDay)}, {toNepaliDigits(bsYear)}
+                {displayBS}
               </span>
-              <span className="text-xs text-slate-400">
+              {!numericBSOnly && <span className="text-xs text-slate-400">
                 {toLocalDateString(bsToAD(bsYear, bsMonth, bsDay))}
-              </span>
+              </span>}
             </div>
 
             <div className="flex gap-2">
@@ -407,7 +415,7 @@ export default function BSDatePicker({
                 type="button"
                 onClick={handleConfirm}
                 disabled={isDisabled(bsYear, bsMonth, bsDay)}
-                className="flex-1 rounded-lg bg-slate-900 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex-1 rounded-lg ax-primary py-2 text-xs font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Confirm
               </button>

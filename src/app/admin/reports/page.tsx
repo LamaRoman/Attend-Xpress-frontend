@@ -255,11 +255,11 @@ export default function AdminReportsPage() {
 
   return (
     <AdminLayout>
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-4">
         {/* Header with title and refresh */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900">
               {isNp ? 'प्रतिवेदन' : 'Reports'}
             </h1>
             <p className="mt-1 text-sm text-slate-500">
@@ -293,17 +293,17 @@ export default function AdminReportsPage() {
         </div>
 
         {/* Report Type Tabs - Minimal */}
-        <div className="flex gap-1 border-b border-slate-200 pb-1">
+        <div className="flex flex-wrap gap-1 border-b border-slate-200 pb-1">
           {tabs.map((t) => (
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
-              className={`relative flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors ${tab === t.key ? 'text-slate-900' : 'text-slate-500 hover:text-slate-700'}`}
+              className={`relative flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors ${tab === t.key ? 'text-teal-800' : 'text-slate-500 hover:text-slate-700'}`}
             >
               <t.icon className="h-4 w-4" />
               {t.label}
               {tab === t.key && (
-                <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-slate-900" />
+                <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-teal-700" />
               )}
             </button>
           ))}
@@ -332,12 +332,12 @@ export default function AdminReportsPage() {
 
         {/* ===== DAILY REPORT ===== */}
         {tab === 'daily' && !loading && (
-          <div className="space-y-6">
+          <div className="min-w-0 rounded-xl border border-slate-200 bg-white">
             {/* Date Picker - Clean */}
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <div className="flex items-center justify-between">
+            <div className="border-b border-slate-200 px-5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-sm font-semibold text-slate-900">
+                  <h2 className="text-base font-semibold text-slate-900">
                     {isNp ? 'दैनिक प्रतिवेदन' : 'Daily report'}
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
@@ -345,7 +345,7 @@ export default function AdminReportsPage() {
                   </p>
                 </div>
                 {isBs ? (
-                  <div className="w-52">
+                  <div className="w-full max-w-[300px]">
                     <BSDatePicker
                       value={reportDate}
                       onChange={(adDateStr) => setReportDate(adDateStr)}
@@ -365,7 +365,7 @@ export default function AdminReportsPage() {
             {daily && (
               <>
                 {/* Stats */}
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+                <dl aria-label={isNp ? 'प्रतिवेदन सारांश' : 'Report summary'} className="grid grid-cols-2 gap-px border-b border-slate-200 bg-teal-100/60 sm:grid-cols-5">
                   {[
                     {
                       label: isNp ? 'जम्मा कर्मचारी' : 'Total staff',
@@ -403,37 +403,32 @@ export default function AdminReportsPage() {
                       iconColor: 'text-blue-600',
                     },
                   ].map((s) => (
-                    <div key={s.label} className="rounded-xl border border-slate-200 bg-white p-4">
-                      <div className={`inline-flex rounded-lg p-2 ${s.bg} mb-3`}>
-                        <s.icon className={`h-4 w-4 ${s.iconColor}`} />
-                      </div>
-                      <div className="text-xl font-semibold tracking-tight text-slate-900">
-                        {s.value}
-                      </div>
-                      <div className="mt-0.5 text-xs text-slate-500">{s.label}</div>
+                    <div key={s.label} className="min-w-0 bg-[#f0f8f5] px-4 py-3">
+                      <dt className="text-sm font-medium leading-tight text-slate-600">{s.label}</dt>
+                      <dd className={`mt-1 break-words text-xl font-bold tabular-nums ${s.iconColor}`}>{s.value}</dd>
                     </div>
                   ))}
-                </div>
+                </dl>
 
                 {/* Records Table */}
-                <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                <div className="min-w-0 overflow-hidden rounded-b-xl bg-white">
                   <div className="overflow-x-auto">
                     <table className="w-full">
-                      <thead>
+                      <thead className="ax-table-heading">
                         <tr className="border-b border-slate-100 bg-slate-50/50">
-                          <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
+                          <th className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
                             {isNp ? 'कर्मचारी' : 'Employee'}
                           </th>
-                          <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
-                            {isNp ? 'चेक इन' : 'Check in'}
+                          <th className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
+                            {isNp ? 'चेक इन' : 'Clock in'}
                           </th>
-                          <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
-                            {isNp ? 'चेक आउट' : 'Check out'}
+                          <th className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
+                            {isNp ? 'चेक आउट' : 'Clock out'}
                           </th>
-                          <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
+                          <th className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
                             {isNp ? 'अवधि' : 'Duration'}
                           </th>
-                          <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
+                          <th className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
                             {isNp ? 'स्थिति' : 'Status'}
                           </th>
                         </tr>
@@ -456,7 +451,7 @@ export default function AdminReportsPage() {
                             _status: 'ABSENT',
                           })),
                         ].map((r: any, i: number) => (
-                          <tr key={i} className="transition-colors hover:bg-slate-50/50">
+                          <tr key={i} className="transition-colors hover:bg-[#e3f2ee]">
                             <td className="px-5 py-3">
                               <div className="flex items-center gap-2.5">
                                 <div className="flex h-7 w-7 items-center justify-center rounded-md bg-slate-100">
@@ -538,7 +533,7 @@ export default function AdminReportsPage() {
                             </td>
                           </tr>
                         ))}
-                        {daily.present.length === 0 && (!daily as any).absent?.length === 0 && (
+                        {daily.present.length === 0 && ((daily as any).absent?.length ?? 0) === 0 && (
                           <tr>
                             <td colSpan={5} className="px-5 py-12 text-center">
                               <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100">
@@ -566,11 +561,11 @@ export default function AdminReportsPage() {
 
         {/* ===== WEEKLY REPORT ===== */}
         {tab === 'weekly' && (
-          <div className="space-y-6">
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <div className="flex items-center justify-between">
+          <div className="min-w-0 rounded-xl border border-slate-200 bg-white">
+            <div className="border-b border-slate-200 px-5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-sm font-semibold text-slate-900">
+                  <h2 className="text-base font-semibold text-slate-900">
                     {isNp ? 'साप्ताहिक प्रतिवेदन' : 'Weekly report'}
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
@@ -600,7 +595,7 @@ export default function AdminReportsPage() {
 
             {weekly && (
               <>
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <dl aria-label={isNp ? 'प्रतिवेदन सारांश' : 'Report summary'} className="grid grid-cols-2 gap-px border-b border-slate-200 bg-teal-100/60 sm:grid-cols-4">
                   {[
                     {
                       label: isNp ? 'जम्मा कर्मचारी' : 'Total staff',
@@ -631,29 +626,24 @@ export default function AdminReportsPage() {
                       iconColor: 'text-emerald-600',
                     },
                   ].map((s) => (
-                    <div key={s.label} className="rounded-xl border border-slate-200 bg-white p-4">
-                      <div className={`inline-flex rounded-lg p-2 ${s.bg} mb-3`}>
-                        <s.icon className={`h-4 w-4 ${s.iconColor}`} />
-                      </div>
-                      <div className="text-xl font-semibold tracking-tight text-slate-900">
-                        {s.value}
-                      </div>
-                      <div className="mt-0.5 text-xs text-slate-500">{s.label}</div>
+                    <div key={s.label} className="min-w-0 bg-[#f0f8f5] px-4 py-3">
+                      <dt className="text-sm font-medium leading-tight text-slate-600">{s.label}</dt>
+                      <dd className={`mt-1 break-words text-xl font-bold tabular-nums ${s.iconColor}`}>{s.value}</dd>
                     </div>
                   ))}
-                </div>
+                </dl>
 
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <div className="grid grid-cols-1 gap-px bg-slate-200 lg:grid-cols-2">
                   {/* Daily Breakdown */}
-                  <div className="rounded-xl border border-slate-200 bg-white p-5">
+                  <div className="min-w-0 bg-white p-4">
                     <h3 className="mb-4 text-sm font-semibold text-slate-900">
                       {isNp ? 'दैनिक विवरण' : 'Daily breakdown'}
                     </h3>
-                    <div className="space-y-2">
+                    <div className="divide-y divide-slate-100">
                       {weekly.dailyBreakdown.map((day, i) => (
                         <div
                           key={i}
-                          className="flex items-center justify-between rounded-lg bg-slate-50 p-3"
+                          className="ax-row flex items-center justify-between gap-3 px-2 py-2.5"
                         >
                           <div>
                             <div className="text-sm font-medium text-slate-900">{day.dayName}</div>
@@ -675,15 +665,15 @@ export default function AdminReportsPage() {
                   </div>
 
                   {/* Top Performers */}
-                  <div className="rounded-xl border border-slate-200 bg-white p-5">
+                  <div className="min-w-0 bg-white p-4">
                     <h3 className="mb-4 text-sm font-semibold text-slate-900">
                       {isNp ? 'उत्कृष्ट कर्मचारी' : 'Top performers'}
                     </h3>
-                    <div className="space-y-2">
+                    <div className="divide-y divide-slate-100">
                       {weekly.employeeStats.slice(0, 5).map((emp, i) => (
                         <div
                           key={i}
-                          className="flex items-center justify-between rounded-lg bg-slate-50 p-3"
+                          className="ax-row flex items-center justify-between gap-3 px-2 py-2.5"
                         >
                           <div className="flex items-center gap-3">
                             <div
@@ -728,11 +718,11 @@ export default function AdminReportsPage() {
 
         {/* ===== MONTHLY REPORT ===== */}
         {tab === 'monthly' && (
-          <div className="space-y-6">
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <div className="flex items-center justify-between">
+          <div className="min-w-0 rounded-xl border border-slate-200 bg-white">
+            <div className="border-b border-slate-200 px-5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-sm font-semibold text-slate-900">
+                  <h2 className="text-base font-semibold text-slate-900">
                     {isNp ? 'मासिक प्रतिवेदन' : 'Monthly report'}
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
@@ -801,7 +791,7 @@ export default function AdminReportsPage() {
 
             {monthly && (
               <>
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <dl aria-label={isNp ? 'प्रतिवेदन सारांश' : 'Report summary'} className="grid grid-cols-2 gap-px border-b border-slate-200 bg-teal-100/60 sm:grid-cols-4">
                   {[
                     {
                       label: isNp ? 'जम्मा कर्मचारी' : 'Total staff',
@@ -832,31 +822,26 @@ export default function AdminReportsPage() {
                       iconColor: 'text-emerald-600',
                     },
                   ].map((s) => (
-                    <div key={s.label} className="rounded-xl border border-slate-200 bg-white p-4">
-                      <div className={`inline-flex rounded-lg p-2 ${s.bg} mb-3`}>
-                        <s.icon className={`h-4 w-4 ${s.iconColor}`} />
-                      </div>
-                      <div className="text-xl font-semibold tracking-tight text-slate-900">
-                        {s.value}
-                      </div>
-                      <div className="mt-0.5 text-xs text-slate-500">{s.label}</div>
+                    <div key={s.label} className="min-w-0 bg-[#f0f8f5] px-4 py-3">
+                      <dt className="text-sm font-medium leading-tight text-slate-600">{s.label}</dt>
+                      <dd className={`mt-1 break-words text-xl font-bold tabular-nums ${s.iconColor}`}>{s.value}</dd>
                     </div>
                   ))}
-                </div>
+                </dl>
 
                 {/* Weekly Breakdown */}
                 {monthly.weeklyBreakdown && monthly.weeklyBreakdown.length > 0 && (
-                  <div className="rounded-xl border border-slate-200 bg-white p-5">
+                  <div className="min-w-0 bg-white p-4">
                     <h3 className="mb-4 text-sm font-semibold text-slate-900">
                       {isNp ? 'साप्ताहिक विवरण' : 'Weekly breakdown'}
                     </h3>
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+                    <div className="grid grid-cols-1 gap-px md:grid-cols-2 lg:grid-cols-4">
                       {monthly.weeklyBreakdown.map((w) => (
                         <div
                           key={w.week}
-                          className="rounded-lg border border-slate-100 bg-slate-50 p-4"
+                          className="ax-row border-t border-slate-100 px-3 py-3"
                         >
-                          <div className="mb-1 text-xs font-medium uppercase tracking-wider text-slate-400">
+                          <div className="mb-1 text-sm font-semibold text-slate-600">
                             {isNp ? 'हप्ता' : 'Week'} {w.week}
                           </div>
                           <div className="mb-2 text-sm font-semibold text-slate-900">
@@ -874,7 +859,7 @@ export default function AdminReportsPage() {
 
                 {/* Employee Performance */}
                 {monthly.employeePerformance && monthly.employeePerformance.length > 0 && (
-                  <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                  <div className="min-w-0 overflow-hidden rounded-b-xl bg-white">
                     <div className="border-b border-slate-100 px-5 py-4">
                       <h3 className="text-sm font-semibold text-slate-900">
                         {isNp ? 'कर्मचारी कार्यसम्पादन' : 'Employee performance'}
@@ -882,28 +867,28 @@ export default function AdminReportsPage() {
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full">
-                        <thead>
+                        <thead className="ax-table-heading">
                           <tr className="border-b border-slate-100 bg-slate-50/50">
-                            <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
+                            <th className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
                               {isNp ? 'कर्मचारी' : 'Employee'}
                             </th>
-                            <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
+                            <th className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
                               {isNp ? 'उपस्थित दिन' : 'Days'}
                             </th>
-                            <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
+                            <th className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
                               {isNp ? 'घण्टा' : 'Hours'}
                             </th>
-                            <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
+                            <th className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
                               {isNp ? 'दर' : 'Rate'}
                             </th>
-                            <th className="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-400">
+                            <th className="px-4 py-2.5 text-left text-sm font-semibold text-slate-600">
                               {isNp ? 'मूल्याङ्कन' : 'Rating'}
                             </th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {monthly.employeePerformance.map((emp, i) => (
-                            <tr key={i} className="transition-colors hover:bg-slate-50/50">
+                            <tr key={i} className="transition-colors hover:bg-[#e3f2ee]">
                               <td className="px-5 py-3">
                                 <div className="flex items-center gap-2.5">
                                   <div className="flex h-7 w-7 items-center justify-center rounded-md bg-slate-100">

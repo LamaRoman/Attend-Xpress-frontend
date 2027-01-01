@@ -1,4 +1,5 @@
 'use client'
+import BrandWordmark from '@/components/BrandWordmark'
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
@@ -40,7 +41,7 @@ interface AttendanceRecord {
 }
 
 export default function EmployeeDashboard() {
-  const { user, isLoading, logout, language } = useAuth()
+  const { user, isLoading, logout, language, features,historicalReadOnly } = useAuth()
   const router = useRouter()
   const isNp = language === 'NEPALI'
 
@@ -51,21 +52,22 @@ export default function EmployeeDashboard() {
 
   useEffect(() => {
     if (user) {
-      loadStatus()
+      if(!historicalReadOnly)loadStatus()
       loadRecords()
     }
-  }, [user])
+  }, [user,historicalReadOnly])
 
   useEffect(() => {
-    if (user && status?.isClockedIn) {
+    if (user && !historicalReadOnly && status?.isClockedIn) {
       const interval = setInterval(loadStatus, 30000)
       return () => clearInterval(interval)
     }
-  }, [user, status?.isClockedIn])
+  }, [user, status?.isClockedIn,historicalReadOnly])
 
   const loadStatus = async () => {
     const res = await api.get('/api/v1/attendance/status')
-    if (res.data) setStatus(res.data as AttendanceStatus)
+    if (res.data) { setStatus(res.data as AttendanceStatus); setError('') }
+    else { setStatus(null); setError(res.error?.message ?? 'Attendance status unavailable. Refresh to retry.') }
   }
 
   const loadRecords = async () => {
@@ -106,11 +108,9 @@ export default function EmployeeDashboard() {
         <div className="mx-auto max-w-lg px-4">
           <div className="flex h-16 items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="rounded-xl bg-slate-900 p-2">
-                <Shield className="h-5 w-5 text-white" />
-              </div>
+              <BrandWordmark className="text-lg" />
               <div>
-                <h1 className="text-base font-bold text-gray-900">
+                <h1 className="text-xs font-bold text-gray-900">
                   {isNp ? 'मेरो उपस्थिति' : 'My Attendance'}
                 </h1>
                 <p className="text-xs text-gray-500">
@@ -126,13 +126,13 @@ export default function EmployeeDashboard() {
               >
                 <CreditCard className="h-5 w-5" />
               </button>
-              <button
+              {features.leave && <button
                 onClick={() => router.push('/leaves')}
                 className="rounded-xl p-2 text-gray-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
                 title={isNp ? 'बिदा' : 'Leaves'}
               >
                 <CalendarDays className="h-5 w-5" />
-              </button>
+              </button>}
               <button
                 onClick={logout}
                 className="rounded-xl p-2 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-500"
@@ -144,7 +144,7 @@ export default function EmployeeDashboard() {
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-lg flex-1 space-y-6 px-4 py-6">
+      <div className="mx-auto w-full max-w-lg flex-1 space-y-4 px-4 py-4">
         {/* Alerts */}
         {error && (
           <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 p-4">
@@ -170,18 +170,18 @@ export default function EmployeeDashboard() {
         )}
 
         {/* Status Card */}
-        <div
-          className={`overflow-hidden rounded-xl shadow-lg ${
+        {historicalReadOnly?<div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Read-only access. View your existing attendance and payslips; your organization needs to renew before new clock-ins.</div>:<div
+          className={`overflow-hidden rounded-xl border shadow-sm ${
             status?.isClockedIn
-              ? 'bg-gradient-to-br from-green-500 to-emerald-600'
-              : 'bg-gradient-to-br from-gray-100 to-gray-200'
+              ? 'bg-teal-700 border-teal-700'
+              : 'bg-white border-slate-200'
           }`}
         >
-          <div className="p-8 text-center">
+          <div className="flex flex-col items-center px-4 py-4 text-center">
             {status?.isClockedIn ? (
               <>
-                <div className="mb-4 inline-flex h-20 w-20 items-center justify-center rounded-full bg-white/10">
-                  <CheckCircle className="h-10 w-10 text-white" />
+                <div className="mb-2 inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/10">
+                  <CheckCircle className="h-6 w-6 text-white" />
                 </div>
                 <p className="text-xl font-bold text-white">
                   {isNp ? 'चेक इन भएको' : 'Clocked In'}
@@ -190,7 +190,7 @@ export default function EmployeeDashboard() {
                   {isNp ? 'देखि' : 'Since'}{' '}
                   {status.record ? formatTime(status.record.checkInTime) : ''}
                 </p>
-                <div className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white/10 px-5 py-3">
+                <div className="mt-2 inline-flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2">
                   <Timer className="h-5 w-5 text-white" />
                   <span className="text-2xl font-bold text-white">
                     {status.currentDuration?.formatted}
@@ -199,25 +199,26 @@ export default function EmployeeDashboard() {
               </>
             ) : (
               <>
-                <div className="mb-4 inline-flex h-20 w-20 items-center justify-center rounded-full bg-white/60">
-                  <Clock className="h-10 w-10 text-gray-400" />
+                <div className="mb-2 inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/60">
+                  <Clock className="h-6 w-6 text-gray-400" />
                 </div>
                 <p className="text-xl font-bold text-gray-700">
-                  {isNp ? 'चेक इन भएको छैन' : 'Not Clocked In'}
+                  {isNp ? 'चेक इन भएको छैन' : status ? 'Not Clocked In' : 'Status unavailable'}
                 </p>
                 <p className="mt-1 text-sm text-gray-500">
-                  {isNp ? 'मोबाइल एपबाट चेक इन गर्नुहोस्' : 'Use the mobile app to clock in'}
+                  {isNp ? 'मोबाइल एपबाट चेक इन गर्नुहोस्' : status ? 'Use the mobile app to clock in' : 'Refresh to check your attendance status'}
                 </p>
               </>
             )}
           </div>
         </div>
 
+        }
         {/* Quick Links */}
         <div className="grid grid-cols-2 gap-3">
-          <button
+          {features.leave && <button
             onClick={() => router.push('/leaves')}
-            className="flex items-center gap-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm transition-all hover:shadow-md"
+            className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white p-3 shadow-sm transition-all hover:bg-teal-50"
           >
             <div className="rounded-lg bg-slate-100 p-2">
               <CalendarDays className="h-5 w-5 text-slate-900" />
@@ -225,13 +226,13 @@ export default function EmployeeDashboard() {
             <span className="text-sm font-medium text-gray-700">
               {isNp ? 'बिदा माग्नुहोस्' : 'Request Leave'}
             </span>
-          </button>
+          </button>}
           <button
             onClick={() => router.push('/my-info')}
-            className="flex items-center gap-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm transition-all hover:shadow-md"
+            className={`${features.leave?'':'col-span-2 '}flex items-center gap-2 rounded-xl border border-gray-200 bg-white p-3 shadow-sm transition-all hover:bg-teal-50`}
           >
-            <div className="rounded-lg bg-blue-100 p-2">
-              <CreditCard className="h-5 w-5 text-blue-600" />
+            <div className="rounded-lg bg-teal-50 p-2">
+              <CreditCard className="h-5 w-5 text-teal-700" />
             </div>
             <span className="text-sm font-medium text-gray-700">
               {isNp ? 'मेरो विवरण' : 'My Info'}
@@ -239,18 +240,18 @@ export default function EmployeeDashboard() {
           </button>
           <button
             onClick={() => router.push('/employee/attendance')}
-            className="col-span-2 flex items-center gap-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm transition-all hover:shadow-md"
+            className="col-span-2 flex items-center gap-2 rounded-xl border border-gray-200 bg-white p-3 shadow-sm transition-all hover:bg-teal-50"
           >
-            <div className="rounded-lg bg-violet-100 p-2">
-              <BarChart2 className="h-5 w-5 text-violet-600" />
+            <div className="rounded-lg bg-teal-50 p-2">
+              <BarChart2 className="h-5 w-5 text-teal-700" />
             </div>
             <span className="text-sm font-medium text-gray-700">
               {isNp ? 'उपस्थिति इतिहास' : 'Attendance History'}
             </span>
           </button>
-          <button
+          {features.payroll && <button
             onClick={() => router.push('/employee/my-salary')}
-            className="col-span-2 flex items-center gap-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm transition-all hover:shadow-md"
+            className="col-span-2 flex items-center gap-2 rounded-xl border border-gray-200 bg-white p-3 shadow-sm transition-all hover:bg-teal-50"
           >
             <div className="rounded-lg bg-emerald-100 p-2">
               <DollarSign className="h-5 w-5 text-emerald-600" />
@@ -258,12 +259,12 @@ export default function EmployeeDashboard() {
             <span className="text-sm font-medium text-gray-700">
               {isNp ? 'मेरो तलब' : 'My Salary & Payslips'}
             </span>
-          </button>
+          </button>}
         </div>
 
         {/* Recent History */}
         <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
-          <div className="p-6">
+          <div className="p-4">
             <h2 className="mb-4 text-lg font-bold text-gray-900">
               {isNp ? 'हालको इतिहास' : 'Recent History'}
             </h2>

@@ -195,7 +195,7 @@ export default function AllowanceEditor({ userId, isNp, canEdit, onChanged }: Pr
               setAdding(true)
               setError('')
             }}
-            className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-slate-800"
+            className="flex items-center gap-1.5 rounded-lg ax-primary px-2.5 py-1.5 text-xs font-medium text-white transition-colors"
           >
             <Plus className="h-3.5 w-3.5" />
             {isNp ? 'थप्नुहोस्' : 'Add allowance'}
@@ -233,7 +233,7 @@ export default function AllowanceEditor({ userId, isNp, canEdit, onChanged }: Pr
                 <button
                   onClick={saveEdit}
                   disabled={busy}
-                  className="flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                  className="flex items-center gap-1 rounded-md ax-primary px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
                 >
                   <Check className="h-3.5 w-3.5" />
                   {isNp ? 'सुरक्षित' : 'Save'}
@@ -296,7 +296,7 @@ export default function AllowanceEditor({ userId, isNp, canEdit, onChanged }: Pr
               <button
                 onClick={create}
                 disabled={busy}
-                className="flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                className="flex items-center gap-1 rounded-md ax-primary px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
               >
                 <Check className="h-3.5 w-3.5" />
                 {isNp ? 'थप्नुहोस्' : 'Add'}
